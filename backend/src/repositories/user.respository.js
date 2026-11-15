@@ -2,7 +2,10 @@ const db = require('../config/database');
 
 class UserRespository {
     async findByEmail(email) {
-        const res = await db.query('SELECT * FROM users WHERE "email" = $1', [email]);
+        const res = await db.query(
+            'SELECT * FROM users WHERE LOWER("email") = LOWER($1)',
+            [email.trim()]
+        );
         return res.rows[0];
     }
 
@@ -14,6 +17,50 @@ class UserRespository {
         return res.rows[0];
     }
 
+    async findByCode(code, role) {
+        if (!code) return null;
+        const trimmed = code.trim();
+        if (role === 'STUDENT') {
+            const res = await db.query(
+                'SELECT * FROM students WHERE "studentCode" = $1',
+                [trimmed]
+            );
+            return res.rows[0];
+        } else if (role === 'TEACHER') {
+            const res = await db.query(
+                'SELECT * FROM teachers WHERE "teacherCode" = $1',
+                [trimmed]
+            );
+            return res.rows[0];
+        }
+        return null;
+    }
+
+    async findByIdentifier(identifier) {
+        const trimmed = identifier.trim();
+        if (trimmed.includes('@')) {
+            const res = await db.query(
+                `SELECT u.*, s."studentCode", t."teacherCode"
+                 FROM users u
+                 LEFT JOIN students s ON u."userId" = s."userId"
+                 LEFT JOIN teachers t ON u."userId" = t."userId"
+                 WHERE LOWER(u."email") = LOWER($1)`,
+                [trimmed]
+            );
+            return res.rows;
+        } else {
+            const res = await db.query(
+                `SELECT u.*, s."studentCode", t."teacherCode"
+                 FROM users u
+                 LEFT JOIN students s ON u."userId" = s."userId"
+                 LEFT JOIN teachers t ON u."userId" = t."userId"
+                 WHERE s."studentCode" = $1 OR t."teacherCode" = $1`,
+                [trimmed]
+            );
+            return res.rows;
+        }
+    }
+
     async registerUserWithProfile({ email, passwordHash, fullName, role, code }) {
         const client = await db.pool.connect();
         try {
@@ -23,19 +70,19 @@ class UserRespository {
                 `INSERT INTO users ("email", "passwordHash", "fullName", "role")
                  VALUES ($1, $2, $3, $4)
                  RETURNING "userId", "email", "fullName", "role", "status", "createdAt"`,
-                [email, passwordHash, fullName, role]
+                [email.trim(), passwordHash, fullName.trim(), role]
             );
             const user = userRes.rows[0];
 
             if (role === 'STUDENT') {
                 await client.query(
                     `INSERT INTO students ("userId", "studentCode") VALUES ($1, $2)`,
-                    [user.userId, code || null]
+                    [user.userId, code ? code.trim() : null]
                 );
             } else if (role === 'TEACHER') {
                 await client.query(
                     `INSERT INTO teachers ("userId", "teacherCode") VALUES ($1, $2)`,
-                    [user.userId, code || null]
+                    [user.userId, code ? code.trim() : null]
                 );
             }
 

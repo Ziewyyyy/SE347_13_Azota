@@ -42,6 +42,16 @@ class AuthService {
             throw error;
         }
 
+        if (code && code.trim()) {
+            const existingCode = await userRepo.findByCode(code.trim(), role);
+            if (existingCode) {
+                const roleLabel = role === 'STUDENT' ? 'sinh viên' : 'giảng viên';
+                const error = new Error(`Mã ${roleLabel} '${code.trim()}' đã tồn tại.`);
+                error.statusCode = 409;
+                throw error;
+            }
+        }
+
         if (otp) {
             const validOtp = await otpRepo.verifyOtp(email, otp);
             if (!validOtp) {
@@ -67,24 +77,44 @@ class AuthService {
         return { user };
     }
 
-    async login({ email, password }) {
-        const user = await userRepo.findByEmail(email);
-        if (!user) {
+    async login({ identifier, email, password }) {
+        const loginIdentifier = (identifier || email || '').trim();
+        if (!loginIdentifier) {
+            const error = new Error('Vui lòng nhập Email, Mã số sinh viên hoặc Mã số giảng viên');
+            error.statusCode = 400;
+            throw error;
+        }
+
+        const users = await userRepo.findByIdentifier(loginIdentifier);
+
+        if (!users || users.length === 0) {
             const error = new Error('Tài khoản hoặc mật khẩu không chính xác');
             error.statusCode = 401;
             throw error;
         }
+
+        // Trường hợp hy hữu: trùng mã giữa sinh viên và giảng viên
+        if (users.length > 1) {
+            const error = new Error('Mã số này trùng lặp giữa sinh viên và giảng viên. Vui lòng sử dụng Email để đăng nhập.');
+            error.statusCode = 409;
+            throw error;
+        }
+
+        const user = users[0];
+
         if (user.status !== USER_STATUS.ACTIVE) {
             const error = new Error('Tài khoản đã bị khóa hoặc vô hiệu hóa');
             error.statusCode = 403;
             throw error;
         }
+
         const isMatch = await comparePassword(password, user.passwordHash || user.password_hash);
         if (!isMatch) {
             const error = new Error('Tài khoản hoặc mật khẩu không chính xác');
             error.statusCode = 401;
             throw error;
         }
+
         const payload = { userId: user.userId, email: user.email, role: user.role };
         const accessToken = generateAccessToken(payload);
         const refreshToken = generateRefreshToken(payload);
@@ -100,7 +130,8 @@ class AuthService {
                 email: user.email,
                 fullName: user.fullName,
                 role: user.role,
-                avatarUrl: user.avatarUrl
+                avatarUrl: user.avatarUrl,
+                code: user.studentCode || user.teacherCode || null
             }
         };
     }

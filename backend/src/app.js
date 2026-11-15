@@ -1,6 +1,8 @@
 const express = require('express');
 const cors = require('cors');
 const authRoutes = require('./routes/auth.routes');
+const subjectRoutes = require('./routes/subject.routes');
+const classRoutes = require('./routes/class.routes');
 const errorHandler = require('./middlewares/error.middleware');
 
 const app = express();
@@ -23,6 +25,8 @@ app.get('/health', (req, res) => {
 });
 
 app.use('/api/v1/auth', authRoutes);
+app.use('/api/v1/subjects', subjectRoutes);
+app.use('/api/v1/classes', classRoutes);
 
 app.use(errorHandler);
 
