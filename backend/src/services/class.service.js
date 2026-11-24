@@ -136,6 +136,43 @@ class ClassService {
             skipped
         };
     }
+
+    async leaveClass(classId, currentUser) {
+        const student = await classRepo.findStudentByUserId(currentUser.userId);
+        if (!student) {
+            const error = new Error('Hồ sơ sinh viên không tồn tại');
+            error.statusCode = 404;
+            throw error;
+        }
+
+        const classRoom = await this.getClassById(classId);
+        const member = await classRepo.findMember(classRoom.classId, student.studentId);
+        if (!member || member.status !== 'ACTIVE') {
+            const error = new Error('Bạn không phải là thành viên đang hoạt động trong lớp này');
+            error.statusCode = 400;
+            throw error;
+        }
+
+        await classRepo.updateMemberStatus(classRoom.classId, student.studentId, 'LEFT');
+        return {
+            message: 'Rời khỏi lớp học thành công'
+        };
+    }
+
+    async removeStudentFromClass(classId, studentId, currentUser) {
+        const classRoom = await this.getClassById(classId);
+        const member = await classRepo.findMember(classRoom.classId, studentId);
+        if (!member || member.status !== 'ACTIVE') {
+            const error = new Error('Sinh viên không phải là thành viên đang hoạt động của lớp này');
+            error.statusCode = 404;
+            throw error;
+        }
+
+        await classRepo.updateMemberStatus(classRoom.classId, studentId, 'REMOVED');
+        return {
+            message: 'Đã xóa sinh viên khỏi lớp học thành công'
+        };
+    }
 }
 
 module.exports = new ClassService();

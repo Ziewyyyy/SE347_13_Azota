@@ -1,11 +1,43 @@
 const authService = require('../services/auth.service');
-const { registerSchema, loginSchema, changePasswordSchema } = require('../validators/auth.validator');
+const {
+    registerSchema,
+    loginSchema,
+    changePasswordSchema,
+    forgotPasswordOtpSchema,
+    resetPasswordSchema
+} = require('../validators/auth.validator');
 
 class AuthController {
     async sendOtp(req, res, next) {
         try {
             const { email } = req.body;
             const result = await authService.sendRegisterOtp(email);
+            res.status(200).json({
+                success: true,
+                message: result.message
+            });
+        } catch (err) {
+            next(err);
+        }
+    }
+
+    async sendForgotPasswordOtp(req, res, next) {
+        try {
+            const { email } = forgotPasswordOtpSchema.parse(req.body);
+            const result = await authService.sendForgotPasswordOtp(email);
+            res.status(200).json({
+                success: true,
+                message: result.message
+            });
+        } catch (err) {
+            next(err);
+        }
+    }
+
+    async resetPassword(req, res, next) {
+        try {
+            const validated = resetPasswordSchema.parse(req.body);
+            const result = await authService.resetPassword(validated);
             res.status(200).json({
                 success: true,
                 message: result.message

@@ -114,6 +114,36 @@ class ClassController {
             next(err);
         }
     }
+
+    // 8. Sinh vien roi lop
+    async leaveClass(req, res, next) {
+        try {
+            const { classId } = req.params;
+            const result = await classService.leaveClass(classId, req.user);
+
+            res.status(200).json({
+                success: true,
+                message: result.message
+            });
+        } catch (err) {
+            next(err);
+        }
+    }
+
+    // 9. Xoa sinh vien khoi lop (Giang vien / Admin)
+    async removeStudent(req, res, next) {
+        try {
+            const { classId, studentId } = req.params;
+            const result = await classService.removeStudentFromClass(classId, studentId, req.user);
+
+            res.status(200).json({
+                success: true,
+                message: result.message
+            });
+        } catch (err) {
+            next(err);
+        }
+    }
 }
 
 module.exports = new ClassController();

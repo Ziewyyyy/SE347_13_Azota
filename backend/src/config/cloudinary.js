@@ -34,4 +34,27 @@ const uploadToCloudinary = (fileBuffer, folder = 'azota/avatars') => {
   });
 };
 
-module.exports = { cloudinary, uploadToCloudinary };
+const uploadDocumentToCloudinary = (fileBuffer, originalFilename = 'file', folder = 'azota/assignments') => {
+  return new Promise((resolve, reject) => {
+    if (!process.env.CLOUDINARY_CLOUD_NAME || !process.env.CLOUDINARY_API_KEY) {
+      console.log('Chưa cấu hình Cloudinary, sử dụng link mock file.');
+      return resolve('https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf');
+    }
+
+    const uploadStream = cloudinary.uploader.upload_stream(
+      {
+        folder,
+        resource_type: 'auto',
+        use_filename: true,
+        public_id: `${Date.now()}_${originalFilename.replace(/[^a-zA-Z0-9._-]/g, '_')}`
+      },
+      (error, result) => {
+        if (error) return reject(error);
+        resolve(result.secure_url);
+      }
+    );
+    uploadStream.end(fileBuffer);
+  });
+};
+
+module.exports = { cloudinary, uploadToCloudinary, uploadDocumentToCloudinary };

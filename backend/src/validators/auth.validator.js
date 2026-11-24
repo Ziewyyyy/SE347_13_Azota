@@ -24,4 +24,20 @@ const changePasswordSchema = z.object({
     newPassword: z.string().min(8, 'Mật khẩu mới phải từ 8 ký tự trở lên'),
 });
 
-module.exports = { registerSchema, loginSchema, changePasswordSchema };
+const forgotPasswordOtpSchema = z.object({
+    email: z.string().email('Email không đúng định dạng'),
+});
+
+const resetPasswordSchema = z.object({
+    email: z.string().email('Email không đúng định dạng'),
+    otp: z.string().trim().min(4, 'Vui lòng nhập mã OTP hợp lệ'),
+    newPassword: z.string().min(8, 'Mật khẩu mới phải từ 8 ký tự trở lên'),
+});
+
+module.exports = {
+    registerSchema,
+    loginSchema,
+    changePasswordSchema,
+    forgotPasswordOtpSchema,
+    resetPasswordSchema
+};

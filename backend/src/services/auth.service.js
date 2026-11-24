@@ -27,10 +27,57 @@ class AuthService {
 
         const otpCode = generateOtp();
         await otpRepo.saveOtp(email, otpCode, 5);
-        await sendOtpEmail(email, otpCode);
+        await sendOtpEmail(email, otpCode, 'REGISTER');
 
         return {
             message: 'Mã xác thực OTP đã được gửi đến email của bạn'
+        };
+    }
+
+    async sendForgotPasswordOtp(email) {
+        if (!email) {
+            const error = new Error('Email không được để trống');
+            error.statusCode = 400;
+            throw error;
+        }
+
+        const user = await userRepo.findByEmail(email);
+        if (!user) {
+            const error = new Error('Email này chưa được đăng ký trong hệ thống');
+            error.statusCode = 404;
+            throw error;
+        }
+
+        const otpCode = generateOtp();
+        await otpRepo.saveOtp(email, otpCode, 5);
+        await sendOtpEmail(email, otpCode, 'FORGOT_PASSWORD');
+
+        return {
+            message: 'Mã xác thực đặt lại mật khẩu đã được gửi đến email của bạn'
+        };
+    }
+
+    async resetPassword({ email, otp, newPassword }) {
+        const user = await userRepo.findByEmail(email);
+        if (!user) {
+            const error = new Error('Email không tồn tại trong hệ thống');
+            error.statusCode = 404;
+            throw error;
+        }
+
+        const validOtp = await otpRepo.verifyOtp(email, otp);
+        if (!validOtp) {
+            const error = new Error('Mã OTP không chính xác hoặc đã hết hạn');
+            error.statusCode = 400;
+            throw error;
+        }
+
+        const newPasswordHash = await hashPassword(newPassword);
+        await userRepo.updatePassword(user.userId, newPasswordHash);
+        await otpRepo.deleteOtp(email);
+
+        return {
+            message: 'Đặt lại mật khẩu thành công. Bạn có thể đăng nhập bằng mật khẩu mới.'
         };
     }
 

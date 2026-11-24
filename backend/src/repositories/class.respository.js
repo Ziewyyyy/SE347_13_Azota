@@ -177,6 +177,14 @@ class ClassRepository {
         return res.rows[0];
     }
 
+    async updateMemberStatus(classId, studentId, status) {
+        const res = await db.query(
+            `UPDATE class_members SET "status" = $1 WHERE "classId" = $2 AND "studentId" = $3 RETURNING *`,
+            [status, classId, studentId]
+        );
+        return res.rows[0];
+    }
+
     // Tìm profile student qua userId
     async findStudentByUserId(userId) {
         const res = await db.query(
