@@ -1,6 +1,7 @@
 const examService = require('../services/exam.service');
 const {
     createExamSchema,
+    updateExamSchema,
     addQuestionsSchema,
     autoSaveAnswerSchema,
     gradeEssaySchema
@@ -165,6 +166,50 @@ class ExamController {
             res.status(200).json({
                 success: true,
                 data: attempts
+            });
+        } catch (err) {
+            next(err);
+        }
+    }
+
+    async getMyResult(req, res, next) {
+        try {
+            const { id } = req.params;
+            const result = await examService.getMyExamResult(id, req.user);
+
+            res.status(200).json({
+                success: true,
+                data: result
+            });
+        } catch (err) {
+            next(err);
+        }
+    }
+
+    async updateExam(req, res, next) {
+        try {
+            const { id } = req.params;
+            const validated = updateExamSchema.parse(req.body);
+            const updated = await examService.updateExam(id, validated, req.user);
+
+            res.status(200).json({
+                success: true,
+                message: 'Cập nhật bài thi thành công',
+                data: updated
+            });
+        } catch (err) {
+            next(err);
+        }
+    }
+
+    async deleteExam(req, res, next) {
+        try {
+            const { id } = req.params;
+            const result = await examService.deleteExam(id, req.user);
+
+            res.status(200).json({
+                success: true,
+                message: result.message
             });
         } catch (err) {
             next(err);

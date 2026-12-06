@@ -17,4 +17,7 @@ router.patch('/:id/publish', authenticate, authorize(ROLES.TEACHER, ROLES.ADMIN)
 router.get('/:id/attempts', authenticate, authorize(ROLES.TEACHER, ROLES.ADMIN), examController.getAttempts);
 router.post('/attempts/:attemptId/grade-essay', authenticate, authorize(ROLES.TEACHER, ROLES.ADMIN), examController.gradeEssay);
 
+router.put('/:id', authenticate, authorize(ROLES.TEACHER, ROLES.ADMIN), examController.updateExam);
+router.delete('/:id', authenticate, authorize(ROLES.TEACHER, ROLES.ADMIN), examController.deleteExam);
+
 module.exports = router;

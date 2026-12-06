@@ -1,4 +1,4 @@
-const userRepo = require('../../auth/repositories/user.respository');
+const userRepo = require('../../auth/repositories/user.repository');
 
 class AdminService {
     // 1. Lấy danh sách người dùng có phân trang & bộ lọc

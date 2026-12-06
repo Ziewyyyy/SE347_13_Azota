@@ -149,7 +149,8 @@ CREATE TABLE IF NOT EXISTS assignment_submissions (
   "score" NUMERIC(5, 2),
   "feedback" TEXT,
   "gradedAt" TIMESTAMP WITH TIME ZONE,
-  "gradedBy" VARCHAR(50) REFERENCES teachers("teacherId") ON DELETE SET NULL
+  "gradedBy" VARCHAR(50) REFERENCES teachers("teacherId") ON DELETE SET NULL,
+  CONSTRAINT uq_assignment_student UNIQUE ("assignmentId", "studentId")
 );
 
 CREATE TABLE IF NOT EXISTS assignment_submission_files (
@@ -170,7 +171,7 @@ CREATE TABLE IF NOT EXISTS questions (
   "questionId" VARCHAR(50) PRIMARY KEY DEFAULT uuid_generate_v4(),
   "teacherId" VARCHAR(50) NOT NULL REFERENCES teachers("teacherId") ON DELETE RESTRICT,
   "subjectId" VARCHAR(50) NOT NULL REFERENCES subjects("subjectId") ON DELETE RESTRICT,
-  "type" VARCHAR(30) NOT NULL CHECK ("type" IN ('MULTIPLE_CHOICE', 'TRUE_FALSE', 'ESSAY')),
+  "type" VARCHAR(30) NOT NULL CHECK ("type" IN ('MULTIPLE_CHOICE', 'MULTIPLE_ANSWER', 'TRUE_FALSE', 'ESSAY')),
   "content" TEXT NOT NULL,
   "difficulty" VARCHAR(20) NOT NULL CHECK ("difficulty" IN ('EASY', 'MEDIUM', 'HARD')),
   "defaultScore" NUMERIC(5, 2) DEFAULT 1.00,
@@ -205,7 +206,7 @@ CREATE TABLE IF NOT EXISTS exams (
   "shuffleQuestions" BOOLEAN NOT NULL DEFAULT FALSE,
   "shuffleAnswers" BOOLEAN NOT NULL DEFAULT FALSE,
   "resultMode" VARCHAR(50),
-  "status" VARCHAR(20) NOT NULL DEFAULT 'DRAFT' CHECK ("status" IN ('DRAFT', 'PUBLISHED', 'CLOSED')),
+  "status" VARCHAR(20) NOT NULL DEFAULT 'DRAFT' CHECK ("status" IN ('DRAFT', 'PUBLISHED', 'CLOSED', 'ARCHIVED')),
   "createdAt" TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
   "updatedAt" TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
@@ -227,7 +228,8 @@ CREATE TABLE IF NOT EXISTS exam_attempts (
   "submittedAt" TIMESTAMP WITH TIME ZONE,
   "status" VARCHAR(20) NOT NULL DEFAULT 'IN_PROGRESS' CHECK ("status" IN ('IN_PROGRESS', 'SUBMITTED', 'AUTO_SUBMITTED', 'GRADED')),
   "comment" TEXT,
-  "score" NUMERIC(5, 2)
+  "score" NUMERIC(5, 2),
+  "tabSwitchCount" INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS student_answers (
@@ -237,7 +239,8 @@ CREATE TABLE IF NOT EXISTS student_answers (
   "answerContent" TEXT,
   "score" NUMERIC(5, 2),
   "isCorrect" BOOLEAN,
-  "updatedAt" TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+  "updatedAt" TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT uq_attempt_question UNIQUE ("attemptId", "questionId")
 );
 
 CREATE TABLE IF NOT EXISTS student_answer_options (

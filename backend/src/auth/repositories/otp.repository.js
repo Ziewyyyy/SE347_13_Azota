@@ -1,4 +1,4 @@
-const db = require('../config/database');
+const db = require('../../config/database');
 
 class OtpRespository {
   async saveOtp(email, otpCode, ttlMinutes = 5) {

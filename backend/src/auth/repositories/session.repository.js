@@ -1,4 +1,4 @@
-const db = require('../config/database');
+const db = require('../../config/database');
 
 class SessionRespository {
     async createSession({ userId, refreshTokenHash, expiresAt }) {

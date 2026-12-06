@@ -47,7 +47,6 @@ class AssignmentController {
         }
     }
 
-    // 3. Chi tiết bài tập
     async getAssignmentById(req, res, next) {
         try {
             const { id } = req.params;
@@ -62,7 +61,6 @@ class AssignmentController {
         }
     }
 
-    // 4. Sinh viên nộp bài
     async submit(req, res, next) {
         try {
             const { id } = req.params;
@@ -88,7 +86,6 @@ class AssignmentController {
         }
     }
 
-    // 5. Sinh viên xem bài nộp của mình
     async getMySubmission(req, res, next) {
         try {
             const { id } = req.params;
@@ -103,7 +100,6 @@ class AssignmentController {
         }
     }
 
-    // 6. Giảng viên xem toàn bộ bài nộp của lớp
     async getSubmissions(req, res, next) {
         try {
             const { id } = req.params;
@@ -129,6 +125,42 @@ class AssignmentController {
                 success: true,
                 message: result.message,
                 data: result.submission
+            });
+        } catch (err) {
+            next(err);
+        }
+    }
+
+    async updateAssignment(req, res, next) {
+        try {
+            const { id } = req.params;
+            const validated = updateAssignmentSchema.parse(req.body);
+            const fileBuffer = req.file ? req.file.buffer : null;
+            const originalFilename = req.file ? req.file.originalname : null;
+            
+            const assignment = await assignmentService.updateAssignment(
+                id,
+                validated,
+                req.user,
+                fileBuffer,
+                originalFilename
+            );
+            res.status(200).json({
+                success: true,
+                message: 'Cập nhật bài tập thành công',
+                data: assignment
+            });
+        } catch (err) {
+            next(err);
+        }
+    }
+    async deleteAssignment(req, res, next) {
+        try {
+            const { id } = req.params;
+            const result = await assignmentService.deleteAssignment(id, req.user);
+            res.status(200).json({
+                success: true,
+                message: result.message
             });
         } catch (err) {
             next(err);

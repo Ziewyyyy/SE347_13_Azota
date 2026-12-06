@@ -66,8 +66,8 @@ class AssignmentService {
 
     async getAssignmentById(assignmentId) {
         const assignment = await assignmentRepo.findById(assignmentId);
-        if (!assignment || assignment.status === 'ARCHIVED') {
-            const error = new Error('Bài tập không tồn tại hoặc đã bị lưu trữ');
+        if (!assignment || assignment.status !== 'ACTIVE') {
+            const error = new Error('Bài tập không tồn tại hoặc đã bị vô hiệu hóa');
             error.statusCode = 404;
             throw error;
         }

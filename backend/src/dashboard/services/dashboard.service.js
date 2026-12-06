@@ -1,7 +1,7 @@
 const dashboardRepo = require('../repositories/dashboard.repository');
-const examRepo = require('../../exam/repositories/exam.respository');
-const assignmentRepo = require('../../assignment/repositories/assignment.respository');
-const userRepo = require('../../auth/repositories/user.respository');
+const examRepo = require('../../exam/repositories/exam.repository');
+const assignmentRepo = require('../../assignment/repositories/assignment.repository');
+const userRepo = require('../../auth/repositories/user.repository');
 
 class DashboardService {
     async getExamStatistics(examId) {

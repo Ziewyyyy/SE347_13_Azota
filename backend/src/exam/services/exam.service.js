@@ -134,7 +134,7 @@ class ExamService {
     // 5. Sinh viên xem thông tin giới thiệu bài thi (Intro)
     async getExamIntro(examId, currentUser) {
         const exam = await examRepo.findById(examId);
-        if (!exam || exam.status === 'DRAFT') {
+        if (!exam || exam.status === 'DRAFT' || exam.status === 'ARCHIVED') {
             const error = new Error('Bài thi chưa sẵn sàng hoặc không tồn tại');
             error.statusCode = 404;
             throw error;
@@ -145,10 +145,19 @@ class ExamService {
 
         if (currentUser.role === 'STUDENT') {
             const student = await classRepo.findStudentByUserId(currentUser.userId);
-            if (student) {
-                myAttemptsCount = await examRepo.countAttempts(examId, student.studentId);
-                activeAttempt = await examRepo.findActiveAttempt(examId, student.studentId);
+            if (!student) {
+                const error = new Error('Hồ sơ sinh viên không tồn tại');
+                error.statusCode = 404;
+                throw error;
             }
+            const member = await classRepo.findMember(exam.classId, student.studentId);
+            if (!member || member.status !== 'ACTIVE') {
+                const error = new Error('Bạn không phải là thành viên hoạt động của lớp học này');
+                error.statusCode = 403;
+                throw error;
+            }
+            myAttemptsCount = await examRepo.countAttempts(examId, student.studentId);
+            activeAttempt = await examRepo.findActiveAttempt(examId, student.studentId);
         }
 
         return {
@@ -160,8 +169,10 @@ class ExamService {
             durationMinutes: exam.durationMinutes,
             maxAttempts: exam.maxAttempts,
             totalScore: exam.totalScore,
+            resultMode: exam.resultMode,
+            status: exam.status,
             myAttemptsCount,
-            canAttempt: myAttemptsCount < exam.maxAttempts,
+            canAttempt: exam.status === 'PUBLISHED' && myAttemptsCount < exam.maxAttempts,
             activeAttemptId: activeAttempt ? activeAttempt.attemptId : null,
             serverTime: new Date()
         };
@@ -183,7 +194,6 @@ class ExamService {
             throw error;
         }
 
-        // Kiểm tra thành viên lớp
         const member = await classRepo.findMember(exam.classId, student.studentId);
         if (!member || member.status !== 'ACTIVE') {
             const error = new Error('Bạn không phải là thành viên hoạt động của lớp học này');
@@ -191,7 +201,6 @@ class ExamService {
             throw error;
         }
 
-        // Kiểm tra khung giờ thi
         const now = new Date();
         if (now < new Date(exam.startTime)) {
             const error = new Error('Chưa đến thời gian bắt đầu làm bài thi');
@@ -287,12 +296,28 @@ class ExamService {
             error.statusCode = 404;
             throw error;
         }
+        if (currentUser.role === 'STUDENT') {
+            const student = await classRepo.findStudentByUserId(currentUser.userId);
+            if (!student || student.studentId !== attempt.studentId) {
+                const error = new Error('Bạn không có quyền nộp lượt làm bài này');
+                error.statusCode = 403;
+                throw error;
+            }
+        }
 
         if (attempt.status !== 'IN_PROGRESS') {
             const error = new Error('Bài thi này đã được nộp trước đó');
             error.statusCode = 400;
             throw error;
         }
+
+        const now = Date.now();
+        const startedTime = new Date(attempt.startedAt).getTime();
+        const durationDeadline = startedTime + attempt.durationMinutes * 60 * 1000;
+        const examEndDeadline = new Date(attempt.examEndTime).getTime();
+        const effectiveDeadline = Math.min(durationDeadline, examEndDeadline) + 30 * 1000;
+        const isExpiredByServer = now > effectiveDeadline;
+        const finalAutoSubmit = Boolean(isAutoSubmit || isExpiredByServer);
 
         const questionsWithAnswers = await examRepo.getExamQuestions(attempt.examId, true);
         const savedAnswers = await examRepo.getStudentAnswers(attemptId);
@@ -301,59 +326,93 @@ class ExamService {
 
         let totalScore = 0;
         let hasEssay = false;
+        let correctCount = 0;
+        let objectiveCount = 0;
+        const detailedQuestions = [];
 
-        //chấm trắc nghiệm
+        //Cham trac nghiem va tu luan
         for (const question of questionsWithAnswers) {
             const studentAns = answerMap.get(question.questionId);
             const questionScore = parseFloat(question.score) || 1.0;
 
             if (question.type === 'ESSAY') {
                 hasEssay = true;
+                detailedQuestions.push({
+                    questionId: question.questionId,
+                    type: question.type,
+                    content: question.content,
+                    score: questionScore,
+                    earnedScore: null,
+                    isCorrect: null,
+                    essayAnswer: studentAns ? studentAns.essayAnswer : null
+                });
                 continue;
             }
-
-            if (!studentAns) continue;
-
+            objectiveCount++;
             const correctOptions = question.options.filter(o => o.isCorrect === true).map(o => o.optionId);
-            const selectedOptions = Array.isArray(studentAns.selectedOptions) ? studentAns.selectedOptions : [];
-
+            const selectedOptions = studentAns && Array.isArray(studentAns.selectedOptions) ? studentAns.selectedOptions : [];
             let isCorrect = false;
             let earnedScore = 0;
+            if (studentAns) {
+                if (question.type === 'MULTIPLE_CHOICE' || question.type === 'TRUE_FALSE') {
+                    if (selectedOptions.length === 1 && correctOptions.includes(selectedOptions[0])) {
+                        isCorrect = true;
+                        earnedScore = questionScore;
+                    }
+                } else if (question.type === 'MULTIPLE_ANSWER') {
+                    const isExactMatch = correctOptions.length === selectedOptions.length &&
+                        correctOptions.every(id => selectedOptions.includes(id));
+                    if (isExactMatch) {
+                        isCorrect = true;
+                        earnedScore = questionScore;
+                    }
+                }
 
-            if (question.type === 'MULTIPLE_CHOICE' || question.type === 'TRUE_FALSE') {
-                if (selectedOptions.length === 1 && correctOptions.includes(selectedOptions[0])) {
-                    isCorrect = true;
-                    earnedScore = questionScore;
-                }
-            } else if (question.type === 'MULTIPLE_ANSWER') {
-                const isExactMatch = correctOptions.length === selectedOptions.length &&
-                    correctOptions.every(id => selectedOptions.includes(id));
-                if (isExactMatch) {
-                    isCorrect = true;
-                    earnedScore = questionScore;
-                }
+                await examRepo.gradeObjectiveAnswer(attemptId, question.questionId, earnedScore, isCorrect);
             }
 
+            if (isCorrect) ++correctCount;
             totalScore += earnedScore;
 
-            await examRepo.gradeEssayAnswer(attemptId, question.questionId, earnedScore);
+            detailedQuestions.push({
+                questionId: question.questionId,
+                type: question.type,
+                content: question.content,
+                score: questionScore,
+                earnedScore,
+                isCorrect,
+                selectedOptions,
+                options: question.options
+            });
+        }
+
+        const maxExamScore = parseFloat(attempt.totalScore);
+        if (!isNaN(maxExamScore) && totalScore > maxExamScore) {
+            totalScore = maxExamScore;
         }
 
         // Xác định trạng thái cuối
-        const finalStatus = isAutoSubmit ? 'AUTO_SUBMITTED' : (hasEssay ? 'SUBMITTED' : 'GRADED');
+        const finalStatus = finalAutoSubmit ? 'AUTO_SUBMITTED' : (hasEssay ? 'SUBMITTED' : 'GRADED');
         await examRepo.submitAttempt(attemptId, {
             score: totalScore,
             status: finalStatus
         });
 
-        const showResult = attempt.resultMode === 'VIEW_IMMEDIATELY';
+        const showImmediately = attempt.resultMode === 'VIEW_IMMEDIATELY';
         return {
             attemptId,
             status: finalStatus,
-            score: showResult ? totalScore : null,
+            resultMode: attempt.resultMode,
+            canViewResult: showImmediately,
+            score: showImmediately ? totalScore : null,
             totalScore: attempt.totalScore,
+            correctCount: showImmediately ? correctCount : null,
+            objectiveCount,
             hasEssay,
-            message: isAutoSubmit ? 'Hết giờ làm bài. Bài thi đã được tự động nộp.' : 'Nộp bài thi thành công'
+            questions: showImmediately ? detailedQuestions : null,
+            message: finalAutoSubmit
+                ? 'Hết giờ làm bài. Bài thi đã được tự động nộp.'
+                : 'Nộp bài thi thành công'
         };
     }
 
@@ -394,6 +453,130 @@ class ExamService {
         }
 
         return await examRepo.getAttemptsByExamId(examId);
+    }
+
+    async getMyExamResult(examId, currentUser) {
+        const student = await classRepo.findStudentByUserId(currentUser.userId);
+        if (!student) {
+            const error = new Error('Hồ sơ sinh viên không tồn tại');
+            error.statusCode = 404;
+            throw error;
+        }
+
+        const exam = await examRepo.findById(examId);
+        if (!exam || exam.status === 'ARCHIVED') {
+            const error = new Error('Bài thi không tồn tại');
+            error.statusCode = 404;
+            throw error;
+        }
+
+        const attempts = await examRepo.getAttemptsByExamId(examId);
+        const myAttempt = attempts.find(
+            a => a.studentId === student.studentId && ['SUBMITTED', 'AUTO_SUBMITTED', 'GRADED'].includes(a.status)
+        );
+
+        if (!myAttempt) {
+            const error = new Error('Bạn chưa có lượt thi nào hoàn thành cho bài thi này');
+            error.statusCode = 404;
+            throw error;
+        }
+
+        const now = new Date();
+        const isExamClosed = now >= new Date(exam.endTime) || exam.status === 'CLOSED';
+        const canViewResult =
+            exam.resultMode === 'VIEW_IMMEDIATELY' ||
+            (exam.resultMode === 'VIEW_AFTER_CLOSE' && isExamClosed);
+
+        if (!canViewResult) {
+            return {
+                attemptId: myAttempt.attemptId,
+                examId: exam.examId,
+                examTitle: exam.title,
+                status: myAttempt.status,
+                resultMode: exam.resultMode,
+                canViewResult: false,
+                score: null,
+                totalScore: exam.totalScore,
+                startedAt: myAttempt.startedAt,
+                submittedAt: myAttempt.submittedAt,
+                questions: null,
+                message: exam.resultMode === 'NO_VIEW'
+                    ? 'Bài thi chưa công bố kết quả hoặc không cho phép xem lại'
+                    : 'Kết quả sẽ được mở sau khi kỳ thi kết thúc'
+            };
+        }
+
+        const questionsWithAnswers = await examRepo.getExamQuestions(examId, true);
+        const studentAnswers = await examRepo.getStudentAnswers(myAttempt.attemptId);
+        const answerMap = new Map();
+        studentAnswers.forEach(a => answerMap.set(a.questionId, a));
+
+        const detailedQuestions = questionsWithAnswers.map(q => {
+            const studentAns = answerMap.get(q.questionId);
+            return {
+                questionId: q.questionId,
+                type: q.type,
+                content: q.content,
+                score: q.score,
+                earnedScore: studentAns ? studentAns.score : 0,
+                isCorrect: studentAns ? studentAns.isCorrect : false,
+                selectedOptions: studentAns ? studentAns.selectedOptions : [],
+                essayAnswer: studentAns ? studentAns.essayAnswer : null,
+                options: q.options
+            };
+        });
+
+        return {
+            attemptId: myAttempt.attemptId,
+            examId: exam.examId,
+            examTitle: exam.title,
+            status: myAttempt.status,
+            resultMode: exam.resultMode,
+            canViewResult: true,
+            score: myAttempt.score,
+            totalScore: exam.totalScore,
+            startedAt: myAttempt.startedAt,
+            submittedAt: myAttempt.submittedAt,
+            questions: detailedQuestions
+        };
+    }
+    async updateExam(examId, data, currentUser) {
+        const exam = await examRepo.findById(examId);
+        if (!exam) {
+            const error = new Error('Bài thi không tồn tại');
+            error.statusCode = 404;
+            throw error;
+        }
+
+        if (currentUser.role === 'TEACHER') {
+            const teacher = await questionRepo.findTeacherByUserId(currentUser.userId);
+            if (!teacher || teacher.teacherId !== exam.teacherId) {
+                const error = new Error('Bạn không có quyền chỉnh sửa bài thi này');
+                error.statusCode = 403;
+                throw error;
+            }
+        }
+
+        return await examRepo.updateExam(examId, data);
+    }
+    async deleteExam(examId, currentUser) {
+        const exam = await examRepo.findById(examId);
+        if (!exam) {
+            const error = new Error('Bài thi không tồn tại');
+            error.statusCode = 404;
+            throw error;
+        }
+
+        if (currentUser.role === 'TEACHER') {
+            const teacher = await questionRepo.findTeacherByUserId(currentUser.userId);
+            if (!teacher || teacher.teacherId !== exam.teacherId) {
+                const error = new Error('Bạn không có quyền xóa bài thi này');
+                error.statusCode = 403;
+                throw error;
+            }
+        }
+
+        return await examRepo.deleteExam(examId);
     }
 }
 

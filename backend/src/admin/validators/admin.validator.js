@@ -5,3 +5,5 @@ const updateUserStatusSchema = z.object({
         errorMap: () => ({ message: 'Trạng thái người dùng phải là ACTIVE, LOCKED hoặc DISABLED' })
     })
 });
+
+module.exports = { updateUserStatusSchema };

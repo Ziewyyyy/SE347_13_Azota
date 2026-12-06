@@ -20,10 +20,10 @@ class QuestionRepository {
                 for (let i = 0; i < options.length; i++) {
                     const opt = options[i];
                     const optRes = await client.query(
-                        `INSERT INTO question_options ("questionId", "content", "isCorrect", "orderIndex")
+                        `INSERT INTO question_options ("questionId", "content", "isCorrect", "optionOrder")
                          VALUES ($1, $2, $3, $4)
                          RETURNING *`,
-                        [question.questionId, opt.content.trim(), Boolean(opt.isCorrect), opt.orderIndex || i]
+                        [question.questionId, opt.content.trim(), Boolean(opt.isCorrect), opt.optionOrder || i]
                     );
                     createdOptions.push(optRes.rows[0]);
                 }
@@ -112,7 +112,7 @@ class QuestionRepository {
         const question = questionRes.rows[0];
 
         const optionsRes = await db.query(
-            `SELECT * FROM question_options WHERE "questionId" = $1 ORDER BY "orderIndex" ASC`,
+            `SELECT * FROM question_options WHERE "questionId" = $1 ORDER BY "optionOrder" ASC`,
             [questionId]
         );
 
@@ -169,10 +169,10 @@ class QuestionRepository {
                 for (let i = 0; i < options.length; i++) {
                     const opt = options[i];
                     const optRes = await client.query(
-                        `INSERT INTO question_options ("questionId", "content", "isCorrect", "orderIndex")
+                        `INSERT INTO question_options ("questionId", "content", "isCorrect", "optionOrder")
                          VALUES ($1, $2, $3, $4)
                          RETURNING *`,
-                        [questionId, opt.content.trim(), Boolean(opt.isCorrect), opt.orderIndex || i]
+                        [questionId, opt.content.trim(), Boolean(opt.isCorrect), opt.optionOrder || i]
                     );
                     createdOptions.push(optRes.rows[0]);
                 }
@@ -191,7 +191,7 @@ class QuestionRepository {
 
     async softDelete(questionId) {
         const res = await db.query(
-            `UPDATE questions SET "status" = 'DISABLED', "updatedAt" = CURRENT_TIMESTAMP WHERE "questionId" = $1 RETURNING *`,
+            `UPDATE questions SET "status" = 'INACTIVE', "updatedAt" = CURRENT_TIMESTAMP WHERE "questionId" = $1 RETURNING *`,
             [questionId]
         );
         return res.rows[0];

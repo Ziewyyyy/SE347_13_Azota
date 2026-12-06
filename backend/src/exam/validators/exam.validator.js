@@ -13,6 +13,19 @@ const createExamSchema = z.object({
     resultMode: z.enum(['VIEW_IMMEDIATELY', 'VIEW_AFTER_CLOSE', 'NO_VIEW']).optional().default('VIEW_AFTER_CLOSE')
 });
 
+const updateExamSchema = z.object({
+    title: z.string().trim().min(3, 'Tiêu đề bài thi phải từ 3 ký tự trở lên').optional(),
+    description: z.string().trim().optional(),
+    startTime: z.string().optional(),
+    endTime: z.string().optional(),
+    durationMinutes: z.coerce.number().int().min(1, 'Thời lượng làm bài phải từ 1 phút trở lên').optional(),
+    maxAttempts: z.coerce.number().int().min(1).optional(),
+    totalScore: z.coerce.number().min(1).optional(),
+    shuffleQuestions: z.preprocess((val) => val === 'true' || val === true, z.boolean()).optional(),
+    shuffleAnswers: z.preprocess((val) => val === 'true' || val === true, z.boolean()).optional(),
+    resultMode: z.enum(['VIEW_IMMEDIATELY', 'VIEW_AFTER_CLOSE', 'NO_VIEW']).optional()
+});
+
 const addQuestionsSchema = z.object({
     questions: z.array(z.object({
         questionId: z.string().uuid('Mã câu hỏi không hợp lệ'),
@@ -34,6 +47,7 @@ const gradeEssaySchema = z.object({
 
 module.exports = {
     createExamSchema,
+    updateExamSchema,
     addQuestionsSchema,
     autoSaveAnswerSchema,
     gradeEssaySchema

@@ -1,8 +1,8 @@
 const express = require('express');
 const router = express.Router();
 const subjectController = require('../controllers/subject.controller');
-const { authenticate, authorize } = require('../middlewares/auth.middleware');
-const ROLES = require('../constants/roles');
+const { authenticate, authorize } = require('../../middlewares/auth.middleware');
+const ROLES = require('../../constants/roles');
 
 // 1. Xem danh sách môn học (Chỉ ADMIN và GIẢNG VIÊN được xem)
 router.get('/', authenticate, authorize(ROLES.ADMIN, ROLES.TEACHER), subjectController.getSubjects);

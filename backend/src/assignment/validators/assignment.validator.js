@@ -8,6 +8,14 @@ const createAssignmentSchema = z.object({
     maxScore: z.coerce.number().min(1, 'Điểm tối đa phải lớn hơn 0').optional().default(10),
     allowLate: z.preprocess((val) => val === 'true' || val === true, z.boolean()).optional().default(false)
 });
+const updateAssignmentSchema = z.object({
+    title: z.string().trim().min(3, 'Tiêu đề bài tập phải từ 3 ký tự trở lên').optional(),
+    description: z.string().trim().optional(),
+    startTime: z.string().optional(),
+    deadline: z.string().optional(),
+    maxScore: z.coerce.number().min(1, 'Điểm tối đa phải lớn hơn 0').optional(),
+    allowLate: z.preprocess((val) => val === 'true' || val === true, z.boolean()).optional()
+});
 
 const submitAssignmentSchema = z.object({
     content: z.string().trim().optional()
@@ -21,6 +29,7 @@ const gradeSubmissionSchema = z.object({
 
 module.exports = {
     createAssignmentSchema,
+    updateAssignmentSchema,
     submitAssignmentSchema,
     gradeSubmissionSchema
 };
