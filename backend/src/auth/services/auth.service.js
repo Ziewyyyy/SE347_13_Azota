@@ -74,6 +74,7 @@ class AuthService {
 
         const newPasswordHash = await hashPassword(newPassword);
         await userRepo.updatePassword(user.userId, newPasswordHash);
+        await sessionRepo.revokeAllUserSessions(user.userId);
         await otpRepo.deleteOtp(email);
 
         return {

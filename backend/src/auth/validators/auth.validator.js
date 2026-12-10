@@ -32,7 +32,7 @@ const forgotPasswordOtpSchema = z.object({
 
 const resetPasswordSchema = z.object({
     email: z.string().email('Email không đúng định dạng'),
-    otp: z.string().trim().min(4, 'Vui lòng nhập mã OTP hợp lệ'),
+    otp: z.string().trim().regex(/^\d{6}$/, 'OTP must contain 6 digits'),
     newPassword: z.string().min(8, 'Mật khẩu mới phải từ 8 ký tự trở lên'),
 });
 

@@ -23,6 +23,13 @@ class SessionRespository {
             [tokenHash]
         );
     }
+
+    async revokeAllUserSessions(userId) {
+        await db.query(
+            'UPDATE user_sessions SET "revokedAt" = CURRENT_TIMESTAMP WHERE "userId" = $1 AND "revokedAt" IS NULL',
+            [userId]
+        );
+    }
 }
 
 module.exports = new SessionRespository();
