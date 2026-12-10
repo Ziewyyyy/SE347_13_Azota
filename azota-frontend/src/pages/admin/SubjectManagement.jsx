@@ -19,26 +19,20 @@ import {
 
 import "../../styles/SubjectManagement.css";
 
-const faculties = [
-  "Công nghệ phần mềm",
-  "Khoa học máy tính",
-  "Hệ thống thông tin",
-  "Mạng máy tính và Truyền thông",
-  "Kỹ thuật máy tính",
-];
-
 const emptyForm = {
   subjectCode: "",
   subjectName: "",
   credits: 3,
-  faculty: "Công nghệ phần mềm",
+  description: "",
   status: "ACTIVE",
 };
 
 export default function SubjectManagement() {
   const [subjects, setSubjects] = useState([]);
   const [search, setSearch] = useState("");
-  const [facultyFilter, setFacultyFilter] = useState("ALL");
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+  const [busy, setBusy] = useState(false);
   const [statusFilter, setStatusFilter] = useState("ALL");
 
   const [modal, setModal] = useState(null);
@@ -47,11 +41,15 @@ export default function SubjectManagement() {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    getSubjects().then(setSubjects);
+    let active = true;
+    getSubjects().then(rows => { if (active) setSubjects(rows); }).catch(err => { if (active) setLoadError(err.message); }).finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
   }, []);
 
   async function refresh() {
-    setSubjects(await getSubjects());
+    setLoading(true);
+    setLoadError("");
+    try { setSubjects(await getSubjects()); } catch (err) { setLoadError(err.message); } finally { setLoading(false); }
   }
 
   const filteredSubjects = useMemo(() => {
@@ -67,13 +65,11 @@ export default function SubjectManagement() {
 
       return (
         matchesSearch &&
-        (facultyFilter === "ALL" ||
-          subject.faculty === facultyFilter) &&
         (statusFilter === "ALL" ||
           subject.status === statusFilter)
       );
     });
-  }, [subjects, search, facultyFilter, statusFilter]);
+  }, [subjects, search, statusFilter]);
 
   function closeModal() {
     setModal(null);
@@ -94,7 +90,7 @@ export default function SubjectManagement() {
       subjectCode: subject.subjectCode,
       subjectName: subject.subjectName,
       credits: subject.credits,
-      faculty: subject.faculty,
+      description: subject.description || "",
       status: subject.status,
     });
     setError("");
@@ -133,7 +129,7 @@ export default function SubjectManagement() {
       credits: Number(form.credits),
     };
 
-    if (!payload.subjectCode || !payload.subjectName) {
+    if (payload.subjectCode.length < 2 || payload.subjectName.length < 2) {
       setError("Vui lòng nhập đầy đủ thông tin.");
       return;
     }
@@ -146,6 +142,8 @@ export default function SubjectManagement() {
       return;
     }
 
+    if (busy) return;
+    setBusy(true);
     try {
       if (modal === "create") {
         await createSubject(payload);
@@ -157,19 +155,20 @@ export default function SubjectManagement() {
       closeModal();
     } catch (err) {
       setError(err.message || "Không thể lưu môn học.");
-    }
+    } finally { setBusy(false); }
   }
 
   async function handleToggle() {
-    if (!selectedSubject) return;
+    if (!selectedSubject || busy) return;
+    setBusy(true);
 
     try {
-      await toggleSubjectStatus(selectedSubject.id);
+      await toggleSubjectStatus(selectedSubject.id, selectedSubject.status);
       await refresh();
       closeModal();
     } catch (err) {
       setError(err.message || "Không thể cập nhật trạng thái.");
-    }
+    } finally { setBusy(false); }
   }
 
   return (
@@ -178,7 +177,7 @@ export default function SubjectManagement() {
         <div>
           <h1>Quản lý môn học</h1>
           <p>Tổng môn học</p>
-          <strong className="sub-count">{subjects.length}</strong>
+          <strong className="sub-count">{loading || loadError ? "—" : subjects.length}</strong>
         </div>
 
         <button className="sub-add-btn" onClick={openCreate}>
@@ -199,21 +198,6 @@ export default function SubjectManagement() {
 
         <div className="sub-filters">
           <label>
-            Khoa
-            <select
-              value={facultyFilter}
-              onChange={(e) => setFacultyFilter(e.target.value)}
-            >
-              <option value="ALL">Tất cả khoa</option>
-              {faculties.map((faculty) => (
-                <option key={faculty} value={faculty}>
-                  {faculty}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <label>
             Trạng thái
             <select
               value={statusFilter}
@@ -226,6 +210,8 @@ export default function SubjectManagement() {
           </label>
         </div>
 
+        {loading && <p role="status">Đang tải môn học...</p>}
+        {loadError && <p role="alert" className="sub-error">{loadError} <button onClick={refresh}>Thử lại</button></p>}
         <div className="sub-table-wrapper">
           <table className="sub-table">
             <thead>
@@ -239,18 +225,17 @@ export default function SubjectManagement() {
             </thead>
 
             <tbody>
-              {filteredSubjects.map((subject) => (
+              {!loading && !loadError && filteredSubjects.map((subject) => (
                 <tr key={subject.id}>
                   <td>{subject.subjectCode}</td>
                   <td>{subject.subjectName}</td>
                   <td>{subject.credits}</td>
                   <td>
                     <span
-                      className={`sub-status ${
-                        subject.status === "ACTIVE"
+                      className={`sub-status ${subject.status === "ACTIVE"
                           ? "active"
                           : "inactive"
-                      }`}
+                        }`}
                     >
                       {subject.status === "ACTIVE"
                         ? "Hoạt động"
@@ -292,7 +277,7 @@ export default function SubjectManagement() {
                 </tr>
               ))}
 
-              {filteredSubjects.length === 0 && (
+              {!loading && !loadError && filteredSubjects.length === 0 && (
                 <tr>
                   <td colSpan={5} className="sub-empty">
                     Không tìm thấy môn học phù hợp.
@@ -331,6 +316,7 @@ export default function SubjectManagement() {
                   Mã môn học
                   <input
                     name="subjectCode"
+                    disabled={modal === "edit"}
                     value={form.subjectCode}
                     onChange={changeField}
                     placeholder="Ví dụ: SE101"
@@ -363,32 +349,8 @@ export default function SubjectManagement() {
                 </label>
 
                 <label>
-                  Khoa
-                  <select
-                    name="faculty"
-                    value={form.faculty}
-                    onChange={changeField}
-                  >
-                    {faculties.map((faculty) => (
-                      <option key={faculty} value={faculty}>
-                        {faculty}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-
-                <label>
-                  Trạng thái
-                  <select
-                    name="status"
-                    value={form.status}
-                    onChange={changeField}
-                  >
-                    <option value="ACTIVE">Hoạt động</option>
-                    <option value="INACTIVE">
-                      Ngừng hoạt động
-                    </option>
-                  </select>
+                  Mô tả
+                  <textarea name="description" value={form.description} onChange={changeField} />
                 </label>
 
                 {error && <p className="sub-error">{error}</p>}
@@ -397,7 +359,7 @@ export default function SubjectManagement() {
                   <button type="button" onClick={closeModal}>
                     Hủy
                   </button>
-                  <button type="submit" className="sub-primary">
+                  <button type="submit" disabled={busy} className="sub-primary">
                     Lưu
                   </button>
                 </div>
@@ -417,7 +379,7 @@ export default function SubjectManagement() {
                     <b>Số tín chỉ:</b> {selectedSubject.credits}
                   </p>
                   <p>
-                    <b>Khoa:</b> {selectedSubject.faculty}
+                    <b>Mô tả:</b> {selectedSubject.description || "—"}
                   </p>
                   <p>
                     <b>Trạng thái:</b>{" "}
@@ -449,6 +411,7 @@ export default function SubjectManagement() {
                   <button onClick={closeModal}>Hủy</button>
                   <button
                     className="sub-primary"
+                    disabled={busy}
                     onClick={handleToggle}
                   >
                     Xác nhận

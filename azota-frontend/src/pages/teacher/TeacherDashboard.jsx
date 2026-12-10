@@ -35,7 +35,7 @@ export default function TeacherDashboard() {
   useEffect(() => {
     let active = true;
 
-    getTeacherDashboard(user?.teacherId || user?.userId)
+    getTeacherDashboard(user)
       .then((result) => {
         if (active) setData(result);
       })
@@ -49,7 +49,7 @@ export default function TeacherDashboard() {
     return () => {
       active = false;
     };
-  }, [user?.teacherId, user?.userId]);
+  }, [user]);
 
   if (loading) return <p>Đang tải dashboard...</p>;
   if (error) return <p role="alert">{error}</p>;
@@ -63,7 +63,7 @@ export default function TeacherDashboard() {
       color: "blue",
     },
     {
-      title: "Tổng sinh viên",
+      title: "Lượt sinh viên",
       value: data.stats.totalStudents,
       icon: Users,
       color: "green",

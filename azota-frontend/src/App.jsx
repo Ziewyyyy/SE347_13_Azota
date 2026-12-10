@@ -34,6 +34,12 @@ import StudentDashboard from "./pages/student/StudentDashboard";
 // Teacher
 import TeacherLayout from "./layouts/TeacherLayout";
 import TeacherDashboard from "./pages/teacher/TeacherDashboard";
+import { TeacherClasses, TeacherAssignments } from "./pages/teacher/TeacherWork";
+import { TeacherQuestions, TeacherExams } from "./pages/teacher/TeacherQuestionExam";
+import TeacherExamGrading from "./pages/teacher/TeacherExamGrading";
+import TeacherStatistics from "./pages/teacher/TeacherStatistics";
+import TeacherNotifications from "./pages/teacher/TeacherNotifications";
+  
 
 // ==========================================
 // LOGIN ROUTE
@@ -273,37 +279,37 @@ export default function App() {
 
               <Route
                 path="classes"
-                element={<TeacherPlaceholder />}
+                element={<TeacherClasses />}
               />
 
               <Route
                 path="assignments"
-                element={<TeacherPlaceholder />}
+                element={<TeacherAssignments />}
               />
 
               <Route
                 path="questions"
-                element={<TeacherPlaceholder />}
+                element={<TeacherQuestions />}
               />
 
               <Route
                 path="exams"
-                element={<TeacherPlaceholder />}
+                element={<TeacherExams />}
               />
 
               <Route
                 path="grading"
-                element={<TeacherPlaceholder />}
+                element={<TeacherExamGrading />}
               />
 
               <Route
                 path="statistics"
-                element={<TeacherPlaceholder />}
+                element={<TeacherStatistics />}
               />
 
               <Route
                 path="notifications"
-                element={<TeacherPlaceholder />}
+                element={<TeacherNotifications />}
               />
 
               <Route

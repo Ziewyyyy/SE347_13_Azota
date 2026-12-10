@@ -1,114 +1,26 @@
-
-const mockClasses = [
-  {
-    classId: "C001",
-    classCode: "SE347",
-    className: "Công nghệ Web và ứng dụng",
-    semester: "HK1",
-    academicYear: 2026,
-    studentCount: 45,
-  },
-  {
-    classId: "C002",
-    classCode: "SE363",
-    className: "Dữ liệu lớn",
-    semester: "HK1",
-    academicYear: 2026,
-    studentCount: 38,
-  },
-  {
-    classId: "C003",
-    classCode: "SE310",
-    className: "Cơ sở dữ liệu",
-    semester: "HK1",
-    academicYear: 2026,
-    studentCount: 42,
-  },
-  {
-    classId: "C004",
-    classCode: "SE104",
-    className: "Nhập môn Công nghệ phần mềm",
-    semester: "HK1",
-    academicYear: 2026,
-    studentCount: 31,
-  },
-];
-
-const mockAssignments = [
-  {
-    assignmentId: "A001",
-    classId: "C001",
-    title: "Xây dựng giao diện ReactJS",
-    deadline: "2026-10-25T23:59:00",
-    pendingCount: 8,
-  },
-  {
-    assignmentId: "A002",
-    classId: "C003",
-    title: "Thiết kế cơ sở dữ liệu",
-    deadline: "2026-10-28T23:59:00",
-    pendingCount: 4,
-  },
-];
-
-const mockExams = [
-  {
-    examId: "E001",
-    classId: "C001",
-    title: "Kiểm tra giữa kỳ ReactJS",
-    startTime: "2026-10-27T08:00:00",
-    durationMinutes: 60,
-  },
-  {
-    examId: "E002",
-    classId: "C002",
-    title: "Kiểm tra Spark",
-    startTime: "2026-10-29T09:00:00",
-    durationMinutes: 45,
-  },
-  {
-    examId: "E003",
-    classId: "C003",
-    title: "Kiểm tra SQL",
-    startTime: "2026-11-02T08:00:00",
-    durationMinutes: 60,
-  },
-];
-
-export async function getTeacherDashboard(teacherId) {
-  await new Promise((resolve) => setTimeout(resolve, 300));
-
-  // TODO: Khi có backend, dùng teacherId để lấy dữ liệu thật.
-  void teacherId;
-
-  const now = new Date();
-
-  const upcomingExams = mockExams
-    .filter((exam) => new Date(exam.startTime) >= now)
-    .sort(
-      (a, b) =>
-        new Date(a.startTime) - new Date(b.startTime)
-    );
-
-  const pendingAssignments = mockAssignments.filter(
-    (assignment) => assignment.pendingCount > 0
-  );
-
-  return {
-    classes: mockClasses,
-    pendingAssignments,
-    upcomingExams,
-    stats: {
-      totalClasses: mockClasses.length,
-      totalStudents: mockClasses.reduce(
-        (sum, item) => sum + item.studentCount,
-        0
-      ),
-      pendingSubmissions: pendingAssignments.reduce(
-        (sum, item) => sum + item.pendingCount,
-        0
-      ),
-      upcomingExams: upcomingExams.length,
-    },
-  };
+import api from '../api/axiosClient';
+const get = async (url, params) => (await api.get(url, { params })).data.data;
+const id = encodeURIComponent;
+export const errorText = e => e.response?.data?.message || e.message || 'Không thể kết nối máy chủ';
+export async function teacherClasses(user) {
+  if (!user?.teacherCode && !user?.teacherId) throw new Error('Tài khoản chưa có hồ sơ giảng viên.');
+  const rows = await get('/classes', user.teacherId ? { teacherId: user.teacherId } : {});
+  return rows.filter(c => user.teacherId ? c.teacherId === user.teacherId : c.teacherCode === user.teacherCode);
+}
+export const subjects = () => get('/subjects', { status: 'ACTIVE' });
+export const students = async c => (await get(`/classes/${id(c)}/students`)).students;
+export const assignments = c => get(`/classes/${id(c)}/assignments`);
+export const exams = c => get(`/classes/${id(c)}/exams`);
+export const submissions = a => get(`/assignments/${id(a)}/submissions`);
+export const saveClass = (c, body) => c ? api.put(`/classes/${id(c)}`, body) : api.post('/classes', body);
+export const saveAssignment = (c, a, body) => a ? api.put(`/assignments/${id(a)}`, body) : api.post(`/classes/${id(c)}/assignments`, body);
+export const disableAssignment = a => api.delete(`/assignments/${id(a)}`);
+export const grade = (s, body) => api.post(`/assignments/submissions/${id(s)}/grade`, body);
+export async function getTeacherDashboard(user) {
+  const classes = await teacherClasses(user);
+  const groups = await Promise.all(classes.map(async c => ({ c, a: await assignments(c.classId), e: await exams(c.classId) })));
+  const all = groups.flatMap(({ c, a }) => a.map(x => ({ ...x, className: c.className })));
+  const pendingAssignments = (await Promise.all(all.map(async a => ({ ...a, pendingCount: (await submissions(a.assignmentId)).submissions.filter(s => s.status !== "GRADED").length })))).filter(a => a.pendingCount > 0);
+  const upcomingExams = groups.flatMap(({ c, e }) => e.map(x => ({ ...x, className: c.className }))).filter(e => e.status === 'PUBLISHED' && new Date(e.startTime) > new Date());
+  return { classes, pendingAssignments, upcomingExams, stats: { totalClasses: classes.length, totalStudents: classes.reduce((n, c) => n + Number(c.studentCount || 0), 0), pendingSubmissions: pendingAssignments.reduce((n, a) => n + a.pendingCount, 0), upcomingExams: upcomingExams.length } };
 }
