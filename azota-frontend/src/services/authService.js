@@ -27,6 +27,24 @@ export const sendRegisterOtpApi = async (email) => {
   return data;
 };
 
+export const sendPasswordResetOtpApi = async (email) => {
+  const { data } = await axiosClient.post(
+    "/auth/forgot-password/send-otp",
+    { email: email.trim() },
+    publicRequest,
+  );
+  return data;
+};
+
+export const resetPasswordApi = async ({ email, otp, newPassword }) => {
+  const { data } = await axiosClient.post(
+    "/auth/forgot-password/reset",
+    { email: email.trim(), otp: otp.trim(), newPassword },
+    publicRequest,
+  );
+  return data;
+};
+
 export const registerApi = async (details) => {
   const { data } = await axiosClient.post("/auth/register", details, publicRequest);
   return data.data.user;

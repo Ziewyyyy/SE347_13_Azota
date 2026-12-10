@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { BookOpen, Eye, EyeOff } from "lucide-react";
 import "../styles/LoginPage.css";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { getAuthErrorMessage } from "../services/authService";
 
@@ -11,6 +11,7 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const navigate = useNavigate();
+  const location = useLocation();
   const { login } = useAuth();
   const [loading, setLoading] = useState(false);
 
@@ -100,6 +101,9 @@ export default function LoginPage() {
               </div>
             </div>
 
+            {location.state?.passwordReset && (
+              <p className="login-success" role="status">Mật khẩu đã được đặt lại. Hãy đăng nhập bằng mật khẩu mới.</p>
+            )}
             {error && (
               <p className="error-message" role="alert">{error}</p>
             )}
@@ -111,6 +115,7 @@ export default function LoginPage() {
             >
               {loading ? "Đang đăng nhập..." : "Đăng nhập"}
             </button>
+            <p className="forgot-footer"><Link to="/forgot-password">Quên mật khẩu?</Link></p>
             <p className="register-footer">Chưa có tài khoản? <Link to="/register">Đăng ký</Link></p>
           </form>
         </div>

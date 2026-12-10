@@ -13,6 +13,7 @@ import ProtectedRoute from "./components/ProtectedRoute";
 // Login
 import LoginPage from "./pages/LoginPage";
 import RegisterPage from "./pages/RegisterPage";
+import ForgotPasswordPage from "./pages/ForgotPasswordPage";
 import ProfilePage from "./pages/ProfilePage";
 
 // Admin
@@ -53,6 +54,12 @@ function RegisterRoute() {
   const { user, loading } = useAuth();
   if (loading) return <div className="auth-loading" role="status">Đang tải phiên đăng nhập...</div>;
   return user ? <Navigate to="/dashboard" replace /> : <RegisterPage />;
+}
+
+function ForgotPasswordRoute() {
+  const { user, loading } = useAuth();
+  if (loading) return <div className="auth-loading" role="status">Đang tải phiên đăng nhập...</div>;
+  return user ? <Navigate to="/dashboard" replace /> : <ForgotPasswordPage />;
 }
 
 // ==========================================
@@ -163,6 +170,7 @@ export default function App() {
             element={<LoginRoute />}
           />
           <Route path="/register" element={<RegisterRoute />} />
+          <Route path="/forgot-password" element={<ForgotPasswordRoute />} />
 
           {/* ================= DASHBOARD REDIRECT ================= */}
           <Route element={<ProtectedRoute />}>

@@ -132,6 +132,12 @@
   margin-bottom: 15px;
 }
 
+.login-success {
+  color: #166534;
+  font-size: 13px;
+  margin-bottom: 15px;
+}
+
 .login-button {
   width: 100%;
   height: 46px;
