@@ -1,4 +1,3 @@
-
 const STORAGE_KEY = "azota_admin_users";
 
 const initialUsers = [
@@ -33,10 +32,7 @@ function readUsers() {
     const stored = localStorage.getItem(STORAGE_KEY);
 
     if (!stored) {
-      localStorage.setItem(
-        STORAGE_KEY,
-        JSON.stringify(initialUsers)
-      );
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(initialUsers));
       return [...initialUsers];
     }
 
@@ -96,8 +92,7 @@ export async function toggleUserLock(id) {
     throw new Error("Không tìm thấy người dùng");
   }
 
-  user.status =
-    user.status === "ACTIVE" ? "LOCKED" : "ACTIVE";
+  user.status = user.status === "ACTIVE" ? "LOCKED" : "ACTIVE";
 
   writeUsers(users);
   return user;

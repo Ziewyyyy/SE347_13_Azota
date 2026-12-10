@@ -34,6 +34,12 @@ import StudentDashboard from "./pages/student/StudentDashboard";
 // Teacher
 import TeacherLayout from "./layouts/TeacherLayout";
 import TeacherDashboard from "./pages/teacher/TeacherDashboard";
+import { TeacherClasses, TeacherAssignments } from "./pages/teacher/TeacherWork";
+import { TeacherQuestions, TeacherExams } from "./pages/teacher/TeacherQuestionExam";
+import TeacherExamGrading from "./pages/teacher/TeacherExamGrading";
+import TeacherStatistics from "./pages/teacher/TeacherStatistics";
+import TeacherNotifications from "./pages/teacher/TeacherNotifications";
+  
 
 // ==========================================
 // LOGIN ROUTE
@@ -107,30 +113,6 @@ function StudentPlaceholder() {
   );
 }
 
-// ==========================================
-// TEACHER PLACEHOLDER
-// ==========================================
-function TeacherPlaceholder() {
-  const location = useLocation();
-
-  const titles = {
-    "/teacher/classes": "Quản lý lớp học",
-    "/teacher/assignments": "Quản lý bài tập",
-    "/teacher/questions": "Ngân hàng câu hỏi",
-    "/teacher/exams": "Quản lý bài kiểm tra",
-    "/teacher/grading": "Chấm điểm",
-    "/teacher/statistics": "Thống kê",
-    "/teacher/notifications": "Thông báo",
-    "/teacher/profile": "Hồ sơ cá nhân",
-  };
-
-  return (
-    <div>
-      <h1>{titles[location.pathname] || "Trang giảng viên"}</h1>
-      <p>Chức năng đang được phát triển.</p>
-    </div>
-  );
-}
 
 // ==========================================
 // MAIN APP
@@ -273,37 +255,37 @@ export default function App() {
 
               <Route
                 path="classes"
-                element={<TeacherPlaceholder />}
+                element={<TeacherClasses />}
               />
 
               <Route
                 path="assignments"
-                element={<TeacherPlaceholder />}
+                element={<TeacherAssignments />}
               />
 
               <Route
                 path="questions"
-                element={<TeacherPlaceholder />}
+                element={<TeacherQuestions />}
               />
 
               <Route
                 path="exams"
-                element={<TeacherPlaceholder />}
+                element={<TeacherExams />}
               />
 
               <Route
                 path="grading"
-                element={<TeacherPlaceholder />}
+                element={<TeacherExamGrading />}
               />
 
               <Route
                 path="statistics"
-                element={<TeacherPlaceholder />}
+                element={<TeacherStatistics />}
               />
 
               <Route
                 path="notifications"
-                element={<TeacherPlaceholder />}
+                element={<TeacherNotifications />}
               />
 
               <Route

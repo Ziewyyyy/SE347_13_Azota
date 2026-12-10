@@ -1,114 +1,25 @@
+import axiosClient from '../api/axiosClient';
 
-const STORAGE_KEY = "azota_admin_subjects";
-
-const initialSubjects = [
-  {
-    id: "SUB001",
-    subjectCode: "SE101",
-    subjectName: "Nhập môn công nghệ phần mềm",
-    credits: 4,
-    faculty: "Công nghệ phần mềm",
-    status: "ACTIVE",
-  },
-  {
-    id: "SUB002",
-    subjectCode: "IT002",
-    subjectName: "Cấu trúc dữ liệu và giải thuật",
-    credits: 3,
-    faculty: "Khoa học máy tính",
-    status: "INACTIVE",
-  },
-];
-
-function readSubjects() {
+async function request(config) {
   try {
-    const stored = localStorage.getItem(STORAGE_KEY);
-
-    if (!stored) {
-      localStorage.setItem(
-        STORAGE_KEY,
-        JSON.stringify(initialSubjects)
-      );
-      return [...initialSubjects];
-    }
-
-    const data = JSON.parse(stored);
-    return Array.isArray(data) ? data : [...initialSubjects];
-  } catch {
-    return [...initialSubjects];
+    const { data } = await axiosClient(config);
+    if (data?.success !== true) throw new Error(data?.message || 'Phản hồi API không hợp lệ.');
+    return data.data;
+  } catch (error) {
+    throw new Error(error.response?.data?.message || error.message || 'Không thể kết nối máy chủ.', { cause: error });
   }
 }
-
-function saveSubjects(subjects) {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(subjects));
-}
-
 export async function getSubjects() {
-  return readSubjects();
+  const rows = await request({ method: 'get', url: '/subjects' });
+  if (!Array.isArray(rows)) throw new Error('Danh sách môn học không hợp lệ.');
+  return rows.map(row => ({ ...row, id: row.subjectId }));
 }
-
-export async function createSubject(payload) {
-  const subjects = readSubjects();
-
-  if (
-    subjects.some(
-      (item) =>
-        item.subjectCode.toLowerCase() ===
-        payload.subjectCode.toLowerCase()
-    )
-  ) {
-    throw new Error("Mã môn học đã tồn tại.");
-  }
-
-  const subject = {
-    ...payload,
-    id: crypto.randomUUID(),
-  };
-
-  saveSubjects([...subjects, subject]);
-  return subject;
+export function createSubject({ subjectCode, subjectName, credits, description }) {
+  return request({ method: 'post', url: '/subjects', data: { subjectCode, subjectName, credits, description } });
 }
-
-export async function updateSubject(id, payload) {
-  const subjects = readSubjects();
-  const index = subjects.findIndex((item) => item.id === id);
-
-  if (index === -1) {
-    throw new Error("Không tìm thấy môn học.");
-  }
-
-  if (
-    subjects.some(
-      (item) =>
-        item.id !== id &&
-        item.subjectCode.toLowerCase() ===
-          payload.subjectCode.toLowerCase()
-    )
-  ) {
-    throw new Error("Mã môn học đã tồn tại.");
-  }
-
-  subjects[index] = {
-    ...subjects[index],
-    ...payload,
-    id,
-  };
-
-  saveSubjects(subjects);
-  return subjects[index];
+export function updateSubject(id, { subjectName, credits, description }) {
+  return request({ method: 'put', url: `/subjects/${encodeURIComponent(id)}`, data: { subjectName, credits, description } });
 }
-
-export async function toggleSubjectStatus(id) {
-  const subjects = readSubjects();
-  const subject = subjects.find((item) => item.id === id);
-
-  if (!subject) {
-    throw new Error("Không tìm thấy môn học.");
-  }
-
-  subject.status =
-    subject.status === "ACTIVE" ? "INACTIVE" : "ACTIVE";
-
-  saveSubjects(subjects);
-  return subject;
+export function toggleSubjectStatus(id, status) {
+  return request({ method: 'put', url: `/subjects/${encodeURIComponent(id)}`, data: { status: status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE' } });
 }
