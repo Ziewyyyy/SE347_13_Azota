@@ -2,7 +2,7 @@
 import { Outlet } from "react-router-dom";
 import { Bell, CircleUserRound } from "lucide-react";
 import StudentSidebar from "../components/StudentSidebar";
-import { useAuth } from "../context/AuthContext";
+import { useAuth } from "../context/useAuth";
 import "../styles/StudentLayout.css";
 
 export default function StudentLayout() {

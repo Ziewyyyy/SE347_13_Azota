@@ -1,7 +1,7 @@
 import { Outlet } from "react-router-dom";
 import { CircleUserRound } from "lucide-react";
 import Sidebar from "../components/Sidebar";
-import { useAuth } from "../context/AuthContext";
+import { useAuth } from "../context/useAuth";
 import "../styles/AdminDashboard.css";
 
 export default function AdminLayout() {
