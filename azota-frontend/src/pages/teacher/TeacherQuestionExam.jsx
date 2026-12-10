@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useAuth } from '../../context/useAuth';
-import * as teacherApi from '../../services/teacherQuestionExamService';
+import teacherApi from '../../services/teacherQuestionExamService';
 import '../../styles/TeacherQuestionExam.css';
 
 const TYPES = [
@@ -15,21 +15,17 @@ const RESULT_MODES = [
   ['VIEW_AFTER_CLOSE', 'Xem sau khi đóng bài thi'],
   ['NO_VIEW', 'Không công bố kết quả'],
 ];
-const dateTimeLocal = (value) => {
-  if (!value) return '';
-  const date = new Date(value);
-  const offset = date.getTimezoneOffset();
-  return new Date(date.getTime() - offset * 60000).toISOString().slice(0, 16);
-};
 const toIso = (value) => value ? new Date(value).toISOString() : '';
 
 function useRemote(loader, deps) {
   const [state, setState] = useState({ loading: true, error: '', data: null });
   const [reloadKey, setReloadKey] = useState(0);
-  const reload = useCallback(() => setReloadKey((v) => v + 1), []);
+  const reload = useCallback(() => {
+    setState((current) => ({ ...current, loading: true, error: '' }));
+    setReloadKey((v) => v + 1);
+  }, []);
   useEffect(() => {
     let active = true;
-    setState({ loading: true, error: '', data: null });
     loader().then((data) => active && setState({ loading: false, error: '', data }))
       .catch((error) => active && setState({ loading: false, error: teacherApi.serviceError(error), data: null }));
     return () => { active = false; };

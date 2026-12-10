@@ -113,30 +113,6 @@ function StudentPlaceholder() {
   );
 }
 
-// ==========================================
-// TEACHER PLACEHOLDER
-// ==========================================
-function TeacherPlaceholder() {
-  const location = useLocation();
-
-  const titles = {
-    "/teacher/classes": "Quản lý lớp học",
-    "/teacher/assignments": "Quản lý bài tập",
-    "/teacher/questions": "Ngân hàng câu hỏi",
-    "/teacher/exams": "Quản lý bài kiểm tra",
-    "/teacher/grading": "Chấm điểm",
-    "/teacher/statistics": "Thống kê",
-    "/teacher/notifications": "Thông báo",
-    "/teacher/profile": "Hồ sơ cá nhân",
-  };
-
-  return (
-    <div>
-      <h1>{titles[location.pathname] || "Trang giảng viên"}</h1>
-      <p>Chức năng đang được phát triển.</p>
-    </div>
-  );
-}
 
 // ==========================================
 // MAIN APP

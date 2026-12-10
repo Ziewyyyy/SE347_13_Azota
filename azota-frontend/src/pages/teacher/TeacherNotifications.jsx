@@ -15,12 +15,14 @@ export default function TeacherNotifications() {
   const [busyId, setBusyId] = useState('');
   const [markAllBusy, setMarkAllBusy] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
-  const reload = useCallback(() => setRefreshKey((value) => value + 1), []);
+  const reload = useCallback(() => {
+    setLoading(true);
+    setError('');
+    setRefreshKey((value) => value + 1);
+  }, []);
 
   useEffect(() => {
     let active = true;
-    setLoading(true);
-    setError('');
     insights.getMyNotifications()
       .then((result) => { if (active) setData(result); })
       .catch((err) => { if (active) setError(insights.errorText(err)); })

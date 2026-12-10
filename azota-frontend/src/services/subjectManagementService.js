@@ -6,7 +6,7 @@ async function request(config) {
     if (data?.success !== true) throw new Error(data?.message || 'Phản hồi API không hợp lệ.');
     return data.data;
   } catch (error) {
-    throw new Error(error.response?.data?.message || error.message || 'Không thể kết nối máy chủ.');
+    throw new Error(error.response?.data?.message || error.message || 'Không thể kết nối máy chủ.', { cause: error });
   }
 }
 export async function getSubjects() {

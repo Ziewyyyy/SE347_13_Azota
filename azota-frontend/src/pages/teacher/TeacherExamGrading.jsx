@@ -24,11 +24,13 @@ const formatDate = (value) => {
 function useRemote(loader, deps) {
   const [state, setState] = useState({ loading: true, error: '', data: null });
   const [reloadKey, setReloadKey] = useState(0);
-  const reload = useCallback(() => setReloadKey((value) => value + 1), []);
+  const reload = useCallback(() => {
+    setState((current) => ({ ...current, loading: true, error: '' }));
+    setReloadKey((value) => value + 1);
+  }, []);
 
   useEffect(() => {
     let active = true;
-    setState({ loading: true, error: '', data: null });
     loader()
       .then((data) => {
         if (active) setState({ loading: false, error: '', data });
@@ -85,7 +87,10 @@ export default function TeacherExamGrading() {
   );
 
   const exams = Array.isArray(examsState.data) ? examsState.data : [];
-  const attempts = Array.isArray(attemptsState.data) ? attemptsState.data : [];
+  const attempts = useMemo(
+    () => (Array.isArray(attemptsState.data) ? attemptsState.data : []),
+    [attemptsState.data],
+  );
   const filteredAttempts = useMemo(
     () => attempts.filter((attempt) => !statusFilter || attempt.status === statusFilter),
     [attempts, statusFilter],

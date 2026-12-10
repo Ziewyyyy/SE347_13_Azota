@@ -33,17 +33,28 @@ export default function TeacherStatistics() {
   const [examListLoading, setExamListLoading] = useState(true);
   const [examListError, setExamListError] = useState('');
   const [selectedExamId, setSelectedExamId] = useState('');
-  const [examStats, setExamStats] = useState(null);
-  const [examStatsLoading, setExamStatsLoading] = useState(false);
-  const [examStatsError, setExamStatsError] = useState('');
+  const [examStatsState, setExamStatsState] = useState({ examId: '', data: null, error: '' });
   const [refreshKey, setRefreshKey] = useState(0);
 
-  const reload = useCallback(() => setRefreshKey((value) => value + 1), []);
+  const reload = useCallback(() => {
+    setSummaryLoading(true);
+    setSummaryError('');
+    setExamListLoading(true);
+    setExamListError('');
+    setExamStatsState({ examId: '', data: null, error: '' });
+    setRefreshKey((value) => value + 1);
+  }, []);
+
+  const examStats = selectedExamId && examStatsState.examId === selectedExamId
+    ? examStatsState.data
+    : null;
+  const examStatsError = selectedExamId && examStatsState.examId === selectedExamId
+    ? examStatsState.error
+    : '';
+  const examStatsLoading = Boolean(selectedExamId) && examStatsState.examId !== selectedExamId;
 
   useEffect(() => {
     let active = true;
-    setSummaryLoading(true);
-    setSummaryError('');
     insights.getTeacherStatistics()
       .then((data) => { if (active) setSummary(data); })
       .catch((error) => { if (active) setSummaryError(insights.errorText(error)); })
@@ -53,8 +64,6 @@ export default function TeacherStatistics() {
 
   useEffect(() => {
     let active = true;
-    setExamListLoading(true);
-    setExamListError('');
     async function load() {
       const teacherClasses = await teacherService.teacherClasses(user);
       const results = await Promise.allSettled(
@@ -84,18 +93,16 @@ export default function TeacherStatistics() {
 
   useEffect(() => {
     let active = true;
-    if (!selectedExamId) {
-      setExamStats(null);
-      setExamStatsError('');
-      setExamStatsLoading(false);
-      return () => { active = false; };
-    }
-    setExamStatsLoading(true);
-    setExamStatsError('');
-    insights.getExamStatistics(selectedExamId)
-      .then((data) => { if (active) setExamStats(data); })
-      .catch((error) => { if (active) setExamStatsError(insights.errorText(error)); })
-      .finally(() => { if (active) setExamStatsLoading(false); });
+    if (!selectedExamId) return () => { active = false; };
+
+    const requestedExamId = selectedExamId;
+    insights.getExamStatistics(requestedExamId)
+      .then((data) => {
+        if (active) setExamStatsState({ examId: requestedExamId, data, error: '' });
+      })
+      .catch((error) => {
+        if (active) setExamStatsState({ examId: requestedExamId, data: null, error: insights.errorText(error) });
+      });
     return () => { active = false; };
   }, [selectedExamId, refreshKey]);
 
