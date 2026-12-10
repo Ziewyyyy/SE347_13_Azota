@@ -12,6 +12,8 @@ import ProtectedRoute from "./components/ProtectedRoute";
 
 // Login
 import LoginPage from "./pages/LoginPage";
+import RegisterPage from "./pages/RegisterPage";
+import ProfilePage from "./pages/ProfilePage";
 
 // Admin
 import AdminLayout from "./layouts/AdminLayout";
@@ -22,7 +24,6 @@ import TeacherManagement from "./pages/admin/TeacherManagement";
 import SubjectManagement from "./pages/admin/SubjectManagement";
 import ClassManagement from "./pages/admin/ClassManagement";
 import ActivityLogs from "./pages/admin/ActivityLogs";
-import AdminProfile from "./pages/admin/AdminProfile";
 
 // Student
 import StudentLayout from "./layouts/StudentLayout";
@@ -36,7 +37,9 @@ import TeacherDashboard from "./pages/teacher/TeacherDashboard";
 // LOGIN ROUTE
 // ==========================================
 function LoginRoute() {
-  const { user } = useAuth();
+  const { user, loading } = useAuth();
+
+  if (loading) return <div className="auth-loading" role="status">Đang tải phiên đăng nhập...</div>;
 
   // Đã đăng nhập thì chuyển về dashboard
   if (user) {
@@ -44,6 +47,12 @@ function LoginRoute() {
   }
 
   return <LoginPage />;
+}
+
+function RegisterRoute() {
+  const { user, loading } = useAuth();
+  if (loading) return <div className="auth-loading" role="status">Đang tải phiên đăng nhập...</div>;
+  return user ? <Navigate to="/dashboard" replace /> : <RegisterPage />;
 }
 
 // ==========================================
@@ -70,6 +79,7 @@ function DashboardRedirect() {
 // ==========================================
 // ADMIN PLACEHOLDER
 // ==========================================
+// eslint-disable-next-line no-unused-vars
 function AdminPlaceholder() {
   const location = useLocation();
 
@@ -152,6 +162,7 @@ export default function App() {
             path="/login"
             element={<LoginRoute />}
           />
+          <Route path="/register" element={<RegisterRoute />} />
 
           {/* ================= DASHBOARD REDIRECT ================= */}
           <Route element={<ProtectedRoute />}>
@@ -208,7 +219,7 @@ export default function App() {
 
               <Route
                 path="profile"
-                element={<AdminProfile />}
+                element={<ProfilePage />}
               />
             </Route>
           </Route>
@@ -255,7 +266,7 @@ export default function App() {
 
               <Route
                 path="profile"
-                element={<StudentPlaceholder />}
+                element={<ProfilePage />}
               />
             </Route>
           </Route>
@@ -312,7 +323,7 @@ export default function App() {
 
               <Route
                 path="profile"
-                element={<TeacherPlaceholder />}
+                element={<ProfilePage />}
               />
             </Route>
           </Route>
