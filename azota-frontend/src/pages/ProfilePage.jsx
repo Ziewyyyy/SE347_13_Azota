@@ -1,4 +1,4 @@
-import { useAuth } from "../context/AuthContext";
+import { useAuth } from "../context/useAuth";
 import "../styles/ProfilePage.css";
 
 const roleNames = { ADMIN: "Quản trị viên", TEACHER: "Giảng viên", STUDENT: "Sinh viên" };

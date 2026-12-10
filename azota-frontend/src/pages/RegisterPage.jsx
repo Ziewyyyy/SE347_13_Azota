@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { BookOpen } from "lucide-react";
-import { useAuth } from "../context/AuthContext";
+import { useAuth } from "../context/useAuth";
 import { getAuthErrorMessage, sendRegisterOtpApi } from "../services/authService";
 import "../styles/LoginPage.css";
 import "../styles/RegisterPage.css";

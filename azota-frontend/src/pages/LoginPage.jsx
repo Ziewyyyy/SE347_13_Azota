@@ -2,7 +2,7 @@ import { useState } from "react";
 import { BookOpen, Eye, EyeOff } from "lucide-react";
 import "../styles/LoginPage.css";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { useAuth } from "../context/AuthContext";
+import { useAuth } from "../context/useAuth";
 import { getAuthErrorMessage } from "../services/authService";
 
 export default function LoginPage() {

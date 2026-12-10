@@ -7,7 +7,8 @@ import {
   useLocation,
 } from "react-router-dom";
 
-import { AuthProvider, useAuth } from "./context/AuthContext";
+import { AuthProvider } from "./context/AuthContext";
+import { useAuth } from "./context/useAuth";
 import ProtectedRoute from "./components/ProtectedRoute";
 
 // Login
@@ -81,30 +82,6 @@ function DashboardRedirect() {
   }
 
   return <Navigate to="/login" replace />;
-}
-
-// ==========================================
-// ADMIN PLACEHOLDER
-// ==========================================
-// eslint-disable-next-line no-unused-vars
-function AdminPlaceholder() {
-  const location = useLocation();
-
-  const titles = {
-    "/admin/users": "Quản lý người dùng",
-    "/admin/students": "Quản lý sinh viên",
-    "/admin/teachers": "Quản lý giảng viên",
-    "/admin/subjects": "Quản lý môn học",
-    "/admin/classes": "Quản lý lớp học",
-    "/admin/logs": "Nhật ký hệ thống",
-  };
-
-  return (
-    <div>
-      <h1>{titles[location.pathname] || "Trang quản lý"}</h1>
-      <p>Chức năng đang được phát triển.</p>
-    </div>
-  );
 }
 
 // ==========================================
