@@ -1,5 +1,6 @@
 const authService = require('../services/auth.service');
 const {
+    sendOtpSchema,
     registerSchema,
     loginSchema,
     changePasswordSchema,
@@ -10,7 +11,7 @@ const {
 class AuthController {
     async sendOtp(req, res, next) {
         try {
-            const { email } = req.body;
+            const { email } = sendOtpSchema.parse(req.body);
             const result = await authService.sendRegisterOtp(email);
             res.status(200).json({
                 success: true,
