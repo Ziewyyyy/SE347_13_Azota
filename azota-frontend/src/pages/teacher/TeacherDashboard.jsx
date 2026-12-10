@@ -11,7 +11,7 @@ import {
   BookOpen,
 } from "lucide-react";
 
-import { useAuth } from "../../context/AuthContext";
+import { useAuth } from "../../context/useAuth";
 import { getTeacherDashboard } from "../../services/teacherService";
 import "../../styles/TeacherDashboard.css";
 

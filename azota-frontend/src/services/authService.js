@@ -40,9 +40,13 @@ export const loginApi = async (identifier, password) => {
     throw new Error("Tài khoản đã bị khóa!");
   }
 
-  const { password: _password, ...safeUser } = user;
-
-  return safeUser;
+  return {
+    userId: user.userId,
+    identifier: user.identifier,
+    fullName: user.fullName,
+    role: user.role,
+    status: user.status,
+  };
 };
 
 export const logoutApi = async () => {
