@@ -11,6 +11,10 @@
 | Lê Văn An | 24520051 |
 | Nguyễn Quốc Hải | Chưa cập nhật |
 
+## Kế hoạch hoàn thành
+
+Xem [kế hoạch nhóm và bốn task theo người phụ trách](docs/README.md). Mỗi task ghi phần việc tiếp nối code hiện có, thứ tự triển khai, tiêu chí nghiệm thu và prompt AI gợi ý. Các task là kế hoạch công việc, không phải danh sách chức năng đã hoàn thành.
+
 ## Công nghệ đang dùng
 
 | Phần | Công nghệ |
