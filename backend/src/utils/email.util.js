@@ -16,7 +16,8 @@ const sendOtpEmail = async (toEmail, otpCode, type = 'REGISTER') => {
     ? 'Bạn nhận được email này vì đã có yêu cầu đặt lại mật khẩu cho tài khoản của mình. Mã OTP xác thực là:' 
     : 'Bạn đang tiến hành đăng ký tài khoản trên hệ thống học tập. Mã OTP xác thực của bạn là:';
 
-  if (!process.env.EMAIL_USER || !process.env.EMAIL_PASS) {
+  if (!process.env.EMAIL_USER || !process.env.EMAIL_PASS ||
+      process.env.EMAIL_USER.startsWith('CHANGE_ME') || process.env.EMAIL_PASS.startsWith('CHANGE_ME')) {
     console.log(`Gửi mã OTP (${type}) đến: ${toEmail}`);
     console.log(`Mã OTP của bạn là: ${otpCode} (Hết hạn sau 5 phút)`);
     return { mock: true, otpCode };

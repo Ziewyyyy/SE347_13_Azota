@@ -1,54 +1,69 @@
-const mockUsers = [
-  {
-    userId: "U001",
-    identifier: "student01",
-    password: "123456",
-    fullName: "Nguyen Van A",
-    role: "STUDENT",
-    status: "ACTIVE",
-  },
-  {
-    userId: "U002",
-    identifier: "teacher01",
-    password: "123456",
-    fullName: "Tran Thi B",
-    role: "TEACHER",
-    status: "ACTIVE",
-  },
-  {
-    userId: "U003",
-    identifier: "admin01",
-    password: "123456",
-    fullName: "Le Van C",
-    role: "ADMIN",
-    status: "ACTIVE",
-  },
-];
+import axiosClient, { refreshAccessToken } from "../api/axiosClient";
+import { tokenStorage } from "../api/tokenStorage";
+
+const publicRequest = { skipAuth: true, skipAuthRefresh: true };
+
+export const getAuthErrorMessage = (error) => {
+  if (error.response?.data?.message) return error.response.data.message;
+  if (error.isAxiosError && !error.response) return "Không thể kết nối máy chủ. Vui lòng thử lại.";
+  return error.message || "Không thể hoàn tất yêu cầu. Vui lòng thử lại.";
+};
 
 export const loginApi = async (identifier, password) => {
-  await new Promise((resolve) => setTimeout(resolve, 500));
-
-  const user = mockUsers.find(
-    (u) => u.identifier === identifier && u.password === password
+  const { data } = await axiosClient.post(
+    "/auth/login",
+    { identifier: identifier.trim(), password },
+    publicRequest,
   );
-
-  if (!user) {
-    throw new Error("Tài khoản hoặc mật khẩu không đúng!");
+  const session = data?.data;
+  if (!session?.accessToken || !session?.refreshToken) {
+    throw new Error("The server did not return a complete session.");
   }
+  return session;
+};
 
-  if (user.status !== "ACTIVE") {
-    throw new Error("Tài khoản đã bị khóa!");
+export const sendRegisterOtpApi = async (email) => {
+  const { data } = await axiosClient.post("/auth/send-otp", { email: email.trim() }, publicRequest);
+  return data;
+};
+
+export const sendPasswordResetOtpApi = async (email) => {
+  const { data } = await axiosClient.post(
+    "/auth/forgot-password/send-otp",
+    { email: email.trim() },
+    publicRequest,
+  );
+  return data;
+};
+
+export const resetPasswordApi = async ({ email, otp, newPassword }) => {
+  const { data } = await axiosClient.post(
+    "/auth/forgot-password/reset",
+    { email: email.trim(), otp: otp.trim(), newPassword },
+    publicRequest,
+  );
+  return data;
+};
+
+export const registerApi = async (details) => {
+  const { data } = await axiosClient.post("/auth/register", details, publicRequest);
+  return data.data.user;
+};
+
+export const getProfileApi = async () => {
+  const { data } = await axiosClient.get("/auth/me");
+  return data.data;
+};
+
+export const restoreAccessToken = async () => {
+  if (!tokenStorage.getAccessToken() && tokenStorage.getRefreshToken()) {
+    await refreshAccessToken();
   }
-
-  return {
-    userId: user.userId,
-    identifier: user.identifier,
-    fullName: user.fullName,
-    role: user.role,
-    status: user.status,
-  };
 };
 
 export const logoutApi = async () => {
-  return true;
+  const refreshToken = tokenStorage.getRefreshToken();
+  if (refreshToken) {
+    await axiosClient.post("/auth/logout", { refreshToken }, publicRequest);
+  }
 };

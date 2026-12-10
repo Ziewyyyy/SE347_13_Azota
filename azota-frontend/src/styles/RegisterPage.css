@@ -1,0 +1,17 @@
+.register-container { max-width: 1120px; }
+.register-right { padding-top: 36px; padding-bottom: 36px; }
+.register-form { max-width: 490px; }
+.register-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.register-field { display: flex; flex-direction: column; gap: 7px; margin-bottom: 16px; font-size: 13px; font-weight: 600; color: #172b4d; }
+.register-field input, .register-field select { height: 44px; width: 100%; border: 1px solid #bac8d9; border-radius: 5px; background: #fff; padding: 0 12px; color: #172b4d; }
+.register-field input:focus-visible, .register-field select:focus-visible, .register-otp-button:focus-visible, .register-footer a:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
+.register-otp { display: flex; align-items: flex-start; gap: 12px; }
+.register-otp .register-field { flex: 1; }
+.register-otp-button { height: 44px; margin-top: 23px; padding: 0 16px; border: 1px solid #2563eb; border-radius: 5px; background: #fff; color: #1d4ed8; font-weight: 600; cursor: pointer; }
+.register-otp-button:hover { background: #eff6ff; }
+.register-otp-button:disabled { opacity: .6; cursor: wait; }
+.register-success { margin-bottom: 14px; color: #166534; font-size: 13px; }
+.register-hint { margin: -8px 0 14px; color: #52637a; font-size: 12px; }
+.register-footer { margin-top: 20px; text-align: center; font-size: 13px; color: #52637a; }
+.register-footer a { color: #1d4ed8; text-underline-offset: 3px; }
+@media (max-width: 600px) { .register-grid { grid-template-columns: 1fr; gap: 0; } .register-right { padding: 24px; } }

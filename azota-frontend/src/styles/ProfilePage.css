@@ -1,0 +1,14 @@
+.profile-page { max-width: 760px; color: #172b4d; }
+.profile-page h1 { font-size: 28px; line-height: 1.2; }
+.profile-intro { margin-top: 8px; color: #52637a; }
+.profile-summary { display: flex; align-items: center; gap: 18px; margin-top: 32px; padding: 24px; background: #fff; border: 1px solid #d8e0ea; border-radius: 12px; }
+.profile-summary img, .profile-summary span { width: 64px; height: 64px; flex: none; border-radius: 50%; object-fit: cover; }
+.profile-summary span { display: grid; place-items: center; background: #dbeafe; color: #193f73; font-size: 28px; font-weight: 700; }
+.profile-summary h2 { font-size: 20px; }
+.profile-summary p { margin-top: 5px; color: #52637a; }
+.profile-details { margin-top: 18px; background: #fff; border: 1px solid #d8e0ea; border-radius: 12px; overflow: hidden; }
+.profile-details div { display: grid; grid-template-columns: 160px 1fr; gap: 16px; padding: 18px 24px; }
+.profile-details div + div { border-top: 1px solid #e5ebf2; }
+.profile-details dt { color: #52637a; }
+.profile-details dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+@media (max-width: 600px) { .profile-summary { padding: 18px; } .profile-details div { grid-template-columns: 1fr; gap: 5px; padding: 15px 18px; } }

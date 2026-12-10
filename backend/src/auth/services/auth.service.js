@@ -74,6 +74,7 @@ class AuthService {
 
         const newPasswordHash = await hashPassword(newPassword);
         await userRepo.updatePassword(user.userId, newPasswordHash);
+        await sessionRepo.revokeAllUserSessions(user.userId);
         await otpRepo.deleteOtp(email);
 
         return {
@@ -82,6 +83,11 @@ class AuthService {
     }
 
     async register({ email, otp, password, fullName, role, code }) {
+        if (!otp) {
+            const error = new Error('OTP is required');
+            error.statusCode = 400;
+            throw error;
+        }
         const existing = await userRepo.findByEmail(email);
         if (existing) {
             const error = new Error('Email đã được đăng ký.');
