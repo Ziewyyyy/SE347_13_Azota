@@ -6,7 +6,7 @@
 
 Bạn đã xây CI, sửa lỗi tích hợp và viết hướng dẫn repo. Dân là tác giả ban đầu của `backend/src/class`, `subject`, `assignment` và một phần `admin`; trước khi sửa sâu, hai người cùng đọc service/repository/schema, ghi lại trường dữ liệu và hành vi API hiện tại. Sau bàn giao, bạn là người sửa chính bốn module này; Dân tập trung question/exam để tránh cùng sửa file.
 
-Backend hiện có route class/join/leave/member, subject CRUD, assignment/submission/grade. `backend/src/admin/routes/admin.routes.js` mới có danh sách user và đổi trạng thái; chưa có đủ API để màn hình admin quản lý sinh viên, giảng viên, môn/lớp bằng dữ liệu thật. CI hiện chỉ kiểm tra syntax BE; cần thêm kiểm thử nghiệp vụ có PostgreSQL cho các luồng trọng tâm.
+Backend hiện có route class/join/leave/member, subject CRUD, assignment/submission/grade. `backend/src/admin/routes/admin.routes.js` mới có danh sách user và đổi trạng thái; chưa có đủ API để màn hình admin quản lý sinh viên, giảng viên, môn/lớp bằng dữ liệu thật. [CI kiểm thử nghiệp vụ với PostgreSQL](business-tests.md) đã có bộ khung; mỗi PR cần bổ sung ca kiểm thử cho phần nghiệp vụ mới.
 
 ## Phạm vi và thứ tự thực hiện
 
