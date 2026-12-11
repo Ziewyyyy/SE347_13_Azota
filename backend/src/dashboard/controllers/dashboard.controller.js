@@ -4,7 +4,7 @@ class DashboardController {
     async getExamStatistics(req, res, next) {
         try {
             const { examId } = req.params;
-            const result = await dashboardService.getExamStatistics(examId);
+            const result = await dashboardService.getExamStatistics(examId, req.user);
             res.status(200).json({
                 success: true,
                 data: result

@@ -2,10 +2,17 @@ const crypto = require('crypto');
 const classRepo = require('../repositories/class.repository');
 const subjectRepo = require('../../subject/repositories/subject.repository');
 const db = require('../../config/database');
+const { assertClassAccess } = require('../../utils/access.util');
+const userRepo = require('../../auth/repositories/user.repository');
 
 class ClassService {
     // 1. Lấy danh sách lớp
     async getAllClasses(query, currentUser) {
+        if (currentUser.role === 'TEACHER') {
+            const teacher = await userRepo.findTeacherByUserId(currentUser.userId);
+            if (!teacher) return { totalClass: 0, totalStudent: 0, data: [] };
+            query.teacherId = teacher.teacherId;
+        }
         // Nếu là Sinh viên: chỉ lấy các lớp mà sinh viên đó là thành viên
         if (currentUser.role === 'STUDENT') {
             const student = await classRepo.findStudentByUserId(currentUser.userId);
@@ -24,16 +31,20 @@ class ClassService {
             data: classes
         };
     }
-    async getClassById(classId) {
+    async getClassById(classId, currentUser) {
         const classRoom = await classRepo.findById(classId);
         if (!classRoom) {
             const error = new Error('Lớp học không tồn tại');
             error.statusCode = 404;
             throw error;
         }
+        if (currentUser) await assertClassAccess(classRoom, currentUser);
         return classRoom;
     }
-    async createClass({ classCode, className, subjectId, teacherId, semester, academicYear }) {
+    async createClass({ classCode, className, subjectId, teacherId, semester, academicYear }, currentUser) {
+        if (currentUser?.role === 'TEACHER') {
+            await assertClassAccess({ teacherId }, currentUser, true);
+        }
         const subject = await subjectRepo.findById(subjectId);
         if (!subject) {
             const error = new Error('Môn học không tồn tại');
@@ -66,8 +77,14 @@ class ClassService {
             inviteCode
         });
     }
-    async updateClass(classId, updateData) {
+    async updateClass(classId, updateData, currentUser) {
         const classRoom = await this.getClassById(classId);
+        await assertClassAccess(classRoom, currentUser, true);
+        if (currentUser.role === 'TEACHER' && updateData.teacherId && updateData.teacherId !== classRoom.teacherId) {
+            const error = new Error('Chỉ Admin được phân công lại giảng viên');
+            error.statusCode = 403;
+            throw error;
+        }
         return await classRepo.update(classRoom.classId, updateData);
     }
     async joinClassByInviteCode(inviteCode, currentUser) {
@@ -102,8 +119,9 @@ class ClassService {
             message: 'Tham gia lớp học thành công'
         };
     }
-    async getStudentsInClass(classId) {
+    async getStudentsInClass(classId, currentUser) {
         const classRoom = await this.getClassById(classId);
+        await assertClassAccess(classRoom, currentUser, true);
         const students = await classRepo.getStudentsByClassId(classRoom.classId);
         return {
             classId: classRoom.classId,
@@ -112,8 +130,9 @@ class ClassService {
             students
         };
     }
-    async addStudentsToClass(classId, studentIdentifiers) {
+    async addStudentsToClass(classId, studentIdentifiers, currentUser) {
         const classRoom = await this.getClassById(classId);
+        await assertClassAccess(classRoom, currentUser, true);
         let added = 0;
         let skipped = 0;
         for (const identifier of studentIdentifiers) {
@@ -161,6 +180,7 @@ class ClassService {
 
     async removeStudentFromClass(classId, studentId, currentUser) {
         const classRoom = await this.getClassById(classId);
+        await assertClassAccess(classRoom, currentUser, true);
         const member = await classRepo.findMember(classRoom.classId, studentId);
         if (!member || member.status !== 'ACTIVE') {
             const error = new Error('Sinh viên không phải là thành viên đang hoạt động của lớp này');
