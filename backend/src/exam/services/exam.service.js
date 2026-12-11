@@ -2,6 +2,7 @@ const examRepo = require('../repositories/exam.repository');
 const classRepo = require('../../class/repositories/class.repository');
 const questionRepo = require('../../question/repositories/question.repository');
 const userRepo = require('../../auth/repositories/user.repository');
+const { assertClassAccess } = require('../../utils/access.util');
 
 // Thuật toán xáo trộn Fisher-Yates
 function shuffleArray(array) {
@@ -14,6 +15,14 @@ function shuffleArray(array) {
 }
 
 class ExamService {
+    async assertAttemptOwner(attempt, currentUser) {
+        const student = await classRepo.findStudentByUserId(currentUser.userId);
+        if (!student || student.studentId !== attempt.studentId) {
+            const error = new Error('Bạn không có quyền truy cập lượt làm bài này');
+            error.statusCode = 403;
+            throw error;
+        }
+    }
     // 1. Tạo bài thi mới (Giảng viên)
     async createExam(classId, data, currentUser) {
         const classRoom = await classRepo.findById(classId);
@@ -118,6 +127,7 @@ class ExamService {
             throw error;
         }
 
+        await assertClassAccess(classRoom, currentUser);
         if (currentUser.role === 'STUDENT') {
             const student = await classRepo.findStudentByUserId(currentUser.userId);
             if (!student) {
@@ -271,6 +281,25 @@ class ExamService {
             throw error;
         }
 
+        await this.assertAttemptOwner(attempt, currentUser);
+        const expiresAt = Math.min(new Date(attempt.startedAt).getTime() + attempt.durationMinutes * 60_000,
+            new Date(attempt.examEndTime).getTime());
+        if (Date.now() >= expiresAt) {
+            const error = new Error('Đã hết thời gian lưu đáp án');
+            error.statusCode = 403;
+            throw error;
+        }
+        const question = (await examRepo.getExamQuestions(attempt.examId)).find(q => q.questionId === questionId);
+        const selected = selectedOptions || [];
+        if (!question || selected.some(id => !question.options.some(option => option.optionId === id)) ||
+            new Set(selected).size !== selected.length ||
+            (['MULTIPLE_CHOICE', 'TRUE_FALSE'].includes(question?.type) && selected.length > 1) ||
+            (question?.type === 'ESSAY' && selected.length > 0)) {
+            const error = new Error('Câu hỏi hoặc đáp án không hợp lệ với bài thi');
+            error.statusCode = 400;
+            throw error;
+        }
+
         return await examRepo.saveStudentAnswer({
             attemptId,
             questionId,
@@ -279,11 +308,12 @@ class ExamService {
         });
     }
 
-    async logTabSwitch(attemptId) {
+    async logTabSwitch(attemptId, currentUser) {
         const attempt = await examRepo.findAttemptById(attemptId);
         if (!attempt || attempt.status !== 'IN_PROGRESS') {
             return { recorded: false };
         }
+        await this.assertAttemptOwner(attempt, currentUser);
         const updated = await examRepo.recordTabSwitch(attemptId);
         return { recorded: true, tabSwitchCount: updated.tabSwitchCount };
     }
@@ -434,7 +464,17 @@ class ExamService {
             }
         }
 
-        await examRepo.gradeEssayAnswer(attemptId, questionId, parseFloat(score));
+        const question = (await examRepo.getExamQuestions(attempt.examId)).find(q => q.questionId === questionId);
+        const numericScore = Number(score);
+        if (!question || question.type !== 'ESSAY' || !Number.isFinite(numericScore) || numericScore < 0 || numericScore > Number(question.score) ||
+            !['SUBMITTED', 'AUTO_SUBMITTED', 'GRADED'].includes(attempt.status)) {
+            const error = new Error('Điểm tự luận, câu hỏi hoặc trạng thái bài làm không hợp lệ');
+            error.statusCode = 400;
+            throw error;
+        }
+        const answer = (await examRepo.getStudentAnswers(attemptId)).find(a => a.questionId === questionId);
+        if (!answer) await examRepo.saveStudentAnswer({ attemptId, questionId });
+        await examRepo.gradeEssayAnswer(attemptId, questionId, numericScore);
         const newTotalScore = await examRepo.recalculateAttemptTotalScore(attemptId);
 
         return {
@@ -452,6 +492,7 @@ class ExamService {
             throw error;
         }
 
+        await assertClassAccess(exam, currentUser, true);
         return await examRepo.getAttemptsByExamId(examId);
     }
 

@@ -26,7 +26,7 @@ class ClassController {
     async getClassById(req, res, next) {
         try {
             const { classId } = req.params;
-            const classRoom = await classService.getClassById(classId);
+            const classRoom = await classService.getClassById(classId, req.user);
 
             res.status(200).json({
                 success: true,
@@ -41,7 +41,7 @@ class ClassController {
     async createClass(req, res, next) {
         try {
             const validated = createClassSchema.parse(req.body);
-            const newClass = await classService.createClass(validated);
+            const newClass = await classService.createClass(validated, req.user);
 
             res.status(201).json({
                 success: true,
@@ -56,7 +56,7 @@ class ClassController {
         try {
             const { classId } = req.params;
             const validated = updateClassSchema.parse(req.body);
-            const updated = await classService.updateClass(classId, validated);
+            const updated = await classService.updateClass(classId, validated, req.user);
 
             res.status(200).json({
                 success: true,
@@ -87,7 +87,7 @@ class ClassController {
     async getStudents(req, res, next) {
         try {
             const { classId } = req.params;
-            const result = await classService.getStudentsInClass(classId);
+            const result = await classService.getStudentsInClass(classId, req.user);
 
             res.status(200).json({
                 success: true,
@@ -103,7 +103,7 @@ class ClassController {
         try {
             const { classId } = req.params;
             const validated = addStudentsSchema.parse(req.body);
-            const result = await classService.addStudentsToClass(classId, validated.studentIds);
+            const result = await classService.addStudentsToClass(classId, validated.studentIds, req.user);
 
             res.status(200).json({
                 success: true,

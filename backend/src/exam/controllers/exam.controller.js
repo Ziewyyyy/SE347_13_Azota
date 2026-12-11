@@ -117,7 +117,7 @@ class ExamController {
     async logTabSwitch(req, res, next) {
         try {
             const { attemptId } = req.params;
-            const result = await examService.logTabSwitch(attemptId);
+            const result = await examService.logTabSwitch(attemptId, req.user);
 
             res.status(200).json({
                 success: true,

@@ -2,15 +2,17 @@ const dashboardRepo = require('../repositories/dashboard.repository');
 const examRepo = require('../../exam/repositories/exam.repository');
 const assignmentRepo = require('../../assignment/repositories/assignment.repository');
 const userRepo = require('../../auth/repositories/user.repository');
+const { assertClassAccess } = require('../../utils/access.util');
 
 class DashboardService {
-    async getExamStatistics(examId) {
+    async getExamStatistics(examId, currentUser) {
         const exam = await examRepo.findById(examId);
         if (!exam) {
             const error = new Error('Bài thi không tồn tại');
             error.statusCode = 404;
             throw error;
         }
+        await assertClassAccess(exam, currentUser, true);
         const statistics = await dashboardRepo.getExamStatistics(examId);
         return statistics;
     }

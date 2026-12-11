@@ -1,6 +1,7 @@
 const assignmentRepo = require('../repositories/assignment.repository');
 const classRepo = require('../../class/repositories/class.repository');
 const { uploadDocumentToCloudinary } = require('../../config/cloudinary');
+const { assertClassAccess } = require('../../utils/access.util');
 
 class AssignmentService {
     // tao bai moi
@@ -51,6 +52,7 @@ class AssignmentService {
             throw error;
         }
 
+        await assertClassAccess(classRoom, currentUser);
         if (currentUser.role === 'STUDENT') {
             const student = await assignmentRepo.findStudentByUserId(currentUser.userId);
             if (!student) {
@@ -64,12 +66,16 @@ class AssignmentService {
         return await assignmentRepo.findByClassId(classRoom.classId);
     }
 
-    async getAssignmentById(assignmentId) {
+    async getAssignmentById(assignmentId, currentUser) {
         const assignment = await assignmentRepo.findById(assignmentId);
         if (!assignment || assignment.status !== 'ACTIVE') {
             const error = new Error('Bài tập không tồn tại hoặc đã bị vô hiệu hóa');
             error.statusCode = 404;
             throw error;
+        }
+        if (currentUser) {
+            const classRoom = await classRepo.findById(assignment.classId);
+            await assertClassAccess(classRoom, currentUser);
         }
         return assignment;
     }
@@ -131,6 +137,17 @@ class AssignmentService {
         }
         const now = new Date();
         const deadline = new Date(assignment.deadline);
+        if (assignment.startTime && now < new Date(assignment.startTime)) {
+            const error = new Error('Chưa đến thời gian nộp bài tập');
+            error.statusCode = 403;
+            throw error;
+        }
+        const existingSubmission = await assignmentRepo.findSubmission(assignment.assignmentId, student.studentId);
+        if (existingSubmission && (!assignment.allowResubmission || now > deadline)) {
+            const error = new Error('Bài tập không cho phép nộp lại hoặc đã quá hạn nộp lại');
+            error.statusCode = 403;
+            throw error;
+        }
         let status = 'SUBMITTED';
 
         if (now > deadline) {
@@ -168,6 +185,7 @@ class AssignmentService {
     }
 
     async getMySubmission(assignmentId, currentUser) {
+        await this.getAssignmentById(assignmentId, currentUser);
         const student = await assignmentRepo.findStudentByUserId(currentUser.userId);
         if (!student) {
             const error = new Error('Hồ sơ sinh viên không tồn tại');

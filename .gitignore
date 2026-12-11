@@ -45,3 +45,6 @@ Desktop.ini
 *.njsproj
 *.sln
 *.sw?
+# Local integration test reports
+backend/test-results/*
+!backend/test-results/.gitkeep
