@@ -32,11 +32,10 @@ class QuestionController {
         }
     }
 
-    // 3. Chi tiết câu hỏi
     async getQuestionById(req, res, next) {
         try {
             const { id } = req.params;
-            const question = await questionService.getQuestionById(id);
+            const question = await questionService.getQuestionById(id, req.user);
 
             res.status(200).json({
                 success: true,
