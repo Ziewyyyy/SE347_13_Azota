@@ -7,6 +7,7 @@ import {
   logoutApi,
   registerApi,
   restoreAccessToken,
+  updateProfileApi,
 } from "../services/authService";
 
 export function AuthProvider({ children }) {
@@ -77,8 +78,14 @@ export function AuthProvider({ children }) {
     }
   };
 
+  const updateProfile = async (formData) => {
+    const updated = await updateProfileApi(formData);
+    setUser((current) => ({ ...current, ...updated }));
+    return updated;
+  };
+
   return (
-    <AuthContext.Provider value={{ user, loading, login, register, logout }}>
+    <AuthContext.Provider value={{ user, loading, login, register, logout, updateProfile }}>
       {children}
     </AuthContext.Provider>
   );

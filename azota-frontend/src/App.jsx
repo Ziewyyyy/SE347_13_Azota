@@ -4,7 +4,6 @@ import {
   Routes,
   Route,
   Navigate,
-  useLocation,
 } from "react-router-dom";
 
 import { AuthProvider } from "./context/AuthContext";
@@ -30,6 +29,16 @@ import ActivityLogs from "./pages/admin/ActivityLogs";
 // Student
 import StudentLayout from "./layouts/StudentLayout";
 import StudentDashboard from "./pages/student/StudentDashboard";
+import StudentClasses from "./pages/student/StudentClasses";
+import StudentClassDetail from "./pages/student/StudentClassDetail";
+import StudentAssignments from "./pages/student/StudentAssignments";
+import StudentAssignmentDetail from "./pages/student/StudentAssignmentDetail";
+import StudentExams from "./pages/student/StudentExams";
+import StudentExamIntro from "./pages/student/StudentExamIntro";
+import StudentExamAttempt from "./pages/student/StudentExamAttempt";
+import StudentResults from "./pages/student/StudentResults";
+import StudentExamResult from "./pages/student/StudentExamResult";
+import StudentNotifications from "./pages/student/StudentNotifications";
 
 // Teacher
 import TeacherLayout from "./layouts/TeacherLayout";
@@ -89,30 +98,6 @@ function DashboardRedirect() {
 
   return <Navigate to="/login" replace />;
 }
-
-// ==========================================
-// STUDENT PLACEHOLDER
-// ==========================================
-function StudentPlaceholder() {
-  const location = useLocation();
-
-  const titles = {
-    "/student/classes": "Lớp học của tôi",
-    "/student/assignments": "Bài tập",
-    "/student/exams": "Bài kiểm tra",
-    "/student/results": "Kết quả học tập",
-    "/student/notifications": "Thông báo",
-    "/student/profile": "Hồ sơ cá nhân",
-  };
-
-  return (
-    <div>
-      <h1>{titles[location.pathname] || "Trang sinh viên"}</h1>
-      <p>Chức năng đang được phát triển.</p>
-    </div>
-  );
-}
-
 
 // ==========================================
 // MAIN APP
@@ -208,27 +193,52 @@ export default function App() {
 
               <Route
                 path="classes"
-                element={<StudentPlaceholder />}
+                element={<StudentClasses />}
+              />
+
+              <Route
+                path="classes/:classId"
+                element={<StudentClassDetail />}
               />
 
               <Route
                 path="assignments"
-                element={<StudentPlaceholder />}
+                element={<StudentAssignments />}
+              />
+
+              <Route
+                path="assignments/:assignmentId"
+                element={<StudentAssignmentDetail />}
               />
 
               <Route
                 path="exams"
-                element={<StudentPlaceholder />}
+                element={<StudentExams />}
+              />
+
+              <Route
+                path="exams/:examId"
+                element={<StudentExamIntro />}
+              />
+
+              <Route
+                path="exams/:examId/attempt"
+                element={<StudentExamAttempt />}
               />
 
               <Route
                 path="results"
-                element={<StudentPlaceholder />}
+                element={<StudentResults />}
+              />
+
+              <Route
+                path="results/:examId"
+                element={<StudentExamResult />}
               />
 
               <Route
                 path="notifications"
-                element={<StudentPlaceholder />}
+                element={<StudentNotifications />}
               />
 
               <Route
