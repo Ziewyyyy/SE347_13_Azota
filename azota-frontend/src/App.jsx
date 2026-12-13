@@ -30,6 +30,8 @@ import ActivityLogs from "./pages/admin/ActivityLogs";
 // Student
 import StudentLayout from "./layouts/StudentLayout";
 import StudentDashboard from "./pages/student/StudentDashboard";
+import StudentClasses from "./pages/student/StudentClasses";
+import StudentClassDetail from "./pages/student/StudentClassDetail";
 
 // Teacher
 import TeacherLayout from "./layouts/TeacherLayout";
@@ -208,7 +210,12 @@ export default function App() {
 
               <Route
                 path="classes"
-                element={<StudentPlaceholder />}
+                element={<StudentClasses />}
+              />
+
+              <Route
+                path="classes/:classId"
+                element={<StudentClassDetail />}
               />
 
               <Route
