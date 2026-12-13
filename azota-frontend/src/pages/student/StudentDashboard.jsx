@@ -6,10 +6,8 @@ import {
   CalendarClock,
   Award,
   Clock3,
-  ArrowRight,
   GraduationCap,
 } from "lucide-react";
-import { useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/useAuth";
 import { getStudentDashboard } from "../../services/studentService";
 import "../../styles/StudentDashboard.css";
@@ -25,7 +23,6 @@ const formatDate = (value) =>
 
 export default function StudentDashboard() {
   const { user } = useAuth();
-  const navigate = useNavigate();
 
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -34,7 +31,7 @@ export default function StudentDashboard() {
   useEffect(() => {
     let active = true;
 
-    getStudentDashboard(user?.studentId || user?.userId)
+    getStudentDashboard()
       .then((result) => {
         if (active) setData(result);
       })
@@ -48,7 +45,7 @@ export default function StudentDashboard() {
     return () => {
       active = false;
     };
-  }, [user?.studentId, user?.userId]);
+  }, []);
 
   if (loading) {
     return <p>Đang tải dashboard...</p>;
@@ -81,7 +78,7 @@ export default function StudentDashboard() {
     },
     {
       title: "Điểm gần đây",
-      value: data.stats.latestScore ?? "--",
+      value: "Chưa hỗ trợ",
       icon: Award,
       color: "green",
     },
@@ -120,9 +117,6 @@ export default function StudentDashboard() {
         <section className="student-panel">
           <div className="student-panel-header">
             <h2><ClipboardList size={21} /> Bài tập sắp đến hạn</h2>
-            <button onClick={() => navigate("/student/assignments")}>
-              Xem tất cả <ArrowRight size={16} />
-            </button>
           </div>
 
           {data.upcomingAssignments.length === 0 ? (
@@ -147,9 +141,6 @@ export default function StudentDashboard() {
         <section className="student-panel">
           <div className="student-panel-header">
             <h2><CalendarClock size={21} /> Bài thi sắp tới</h2>
-            <button onClick={() => navigate("/student/exams")}>
-              Xem tất cả <ArrowRight size={16} />
-            </button>
           </div>
 
           {data.upcomingExams.length === 0 ? (
@@ -176,12 +167,11 @@ export default function StudentDashboard() {
         <section className="student-panel">
           <div className="student-panel-header">
             <h2><GraduationCap size={21} /> Lớp học của tôi</h2>
-            <button onClick={() => navigate("/student/classes")}>
-              Xem tất cả <ArrowRight size={16} />
-            </button>
           </div>
 
-          {data.classes.map((item) => (
+          {data.classes.length === 0 ? (
+            <p>Bạn chưa tham gia lớp học nào.</p>
+          ) : data.classes.map((item) => (
             <div className="student-list-item" key={item.classId}>
               <div>
                 <h3>{item.className}</h3>
@@ -195,22 +185,8 @@ export default function StudentDashboard() {
         <section className="student-panel">
           <div className="student-panel-header">
             <h2><Award size={21} /> Kết quả gần đây</h2>
-            <button onClick={() => navigate("/student/results")}>
-              Xem tất cả <ArrowRight size={16} />
-            </button>
           </div>
-
-          {data.results.map((result) => (
-            <div className="student-list-item" key={result.id}>
-              <div>
-                <h3>{result.title}</h3>
-                <p>Đã chấm điểm</p>
-              </div>
-              <span className="student-score">
-                {result.score}/{result.maxScore}
-              </span>
-            </div>
-          ))}
+          <p>Chưa hỗ trợ tổng hợp kết quả trên dashboard.</p>
         </section>
       </div>
     </div>
