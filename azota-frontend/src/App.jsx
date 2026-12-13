@@ -34,6 +34,11 @@ import StudentClasses from "./pages/student/StudentClasses";
 import StudentClassDetail from "./pages/student/StudentClassDetail";
 import StudentAssignments from "./pages/student/StudentAssignments";
 import StudentAssignmentDetail from "./pages/student/StudentAssignmentDetail";
+import StudentExams from "./pages/student/StudentExams";
+import StudentExamIntro from "./pages/student/StudentExamIntro";
+import StudentExamAttempt from "./pages/student/StudentExamAttempt";
+import StudentResults from "./pages/student/StudentResults";
+import StudentExamResult from "./pages/student/StudentExamResult";
 
 // Teacher
 import TeacherLayout from "./layouts/TeacherLayout";
@@ -232,12 +237,27 @@ export default function App() {
 
               <Route
                 path="exams"
-                element={<StudentPlaceholder />}
+                element={<StudentExams />}
+              />
+
+              <Route
+                path="exams/:examId"
+                element={<StudentExamIntro />}
+              />
+
+              <Route
+                path="exams/:examId/attempt"
+                element={<StudentExamAttempt />}
               />
 
               <Route
                 path="results"
-                element={<StudentPlaceholder />}
+                element={<StudentResults />}
+              />
+
+              <Route
+                path="results/:examId"
+                element={<StudentExamResult />}
               />
 
               <Route
