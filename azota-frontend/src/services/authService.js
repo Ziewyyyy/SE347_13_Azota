@@ -55,6 +55,16 @@ export const getProfileApi = async () => {
   return data.data;
 };
 
+export const updateProfileApi = async (formData) => {
+  const { data } = await axiosClient.put("/auth/profile", formData);
+  return data.data;
+};
+
+export const changePasswordApi = async ({ oldPassword, newPassword }) => {
+  const { data } = await axiosClient.post("/auth/change-password", { oldPassword, newPassword });
+  return data;
+};
+
 export const restoreAccessToken = async () => {
   if (!tokenStorage.getAccessToken() && tokenStorage.getRefreshToken()) {
     await refreshAccessToken();
