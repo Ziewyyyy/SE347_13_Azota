@@ -1,5 +1,6 @@
 const dashboardRepo = require('../repositories/dashboard.repository');
 const examRepo = require('../../exam/repositories/exam.repository');
+const examService = require('../../exam/services/exam.service');
 const assignmentRepo = require('../../assignment/repositories/assignment.repository');
 const userRepo = require('../../auth/repositories/user.repository');
 const { assertClassAccess } = require('../../utils/access.util');
@@ -13,6 +14,7 @@ class DashboardService {
             throw error;
         }
         await assertClassAccess(exam, currentUser, true);
+        await examService.autoSubmitExpiredAttempts({ examId });
         const statistics = await dashboardRepo.getExamStatistics(examId);
         return statistics;
     }

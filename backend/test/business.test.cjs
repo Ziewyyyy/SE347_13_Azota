@@ -300,6 +300,27 @@ describe('QUESTION / EXAM - question bank and exam publishing', () => {
     await h.api('DELETE', `/questions/${q.questionId}`, f.teacher);
     assert.equal((await h.row('SELECT status FROM questions WHERE "questionId"=$1', [q.questionId])).status, 'INACTIVE');
   });
+  it('QUESTION-04 enforces ownership on question detail and returns real pagination total', async () => {
+    const q1 = await h.question(f);
+    await h.question(f);
+    await h.api('GET', `/questions/${q1.questionId}`, f.otherTeacher, undefined, 403);
+    const page = await h.api('GET', '/questions?page=1&limit=1', f.teacher);
+    assert.equal(page.data.length, 1);
+    assert.equal(page.total, 2);
+  });
+  it('QUESTION-05 protects historical attempts from option edits and question soft delete', async () => {
+    const e = await h.exam(f);
+    const a = await h.startAttempt(f, e);
+    await h.answer(f, e, a);
+    await h.api('POST', `/exams/attempts/${a.attemptId}/submit`, f.student, {});
+    await h.api('PUT', `/questions/${e.question.questionId}`, f.teacher, {
+      options: [{ content: 'Changed A', isCorrect: true }, { content: 'Changed B', isCorrect: false }]
+    }, 409);
+    await h.api('DELETE', `/questions/${e.question.questionId}`, f.teacher);
+    const result = await h.api('GET', `/exams/${e.examId}/my-result`, f.student);
+    assert.equal(result.data.questions.length, 1);
+    assert.equal(result.data.questions[0].selectedOptions.length, 1);
+  });
   it('EXAM-01 teacher creates DRAFT exam; student and other teacher cannot create', async () => {
     const body = { title: 'HTTP Exam', startTime: h.time(-5), endTime: h.time(60), durationMinutes: 30 };
     const result = await h.api('POST', `/classes/${f.classroom.classId}/exams`, f.teacher, body, 201);
@@ -316,6 +337,22 @@ describe('QUESTION / EXAM - question bank and exam publishing', () => {
     await h.api('PATCH', `/exams/${e.examId}/publish`, f.teacher, {}, 400);
     await h.api('POST', `/exams/${e.examId}/questions`, f.teacher, { questions: [{ questionId: e.question.questionId, score: 10, orderIndex: 0 }] });
     assert.equal((await h.api('PATCH', `/exams/${e.examId}/publish`, f.teacher, {})).data.status, 'PUBLISHED');
+  });
+  it('EXAM-04 exam intro enforces time window on canAttempt and blocks other teachers', async () => {
+    const futureExam = await h.exam(f, { startTime: h.time(15), endTime: h.time(60) });
+    const intro = (await h.api('GET', `/exams/${futureExam.examId}/intro`, f.student)).data;
+    assert.equal(intro.canAttempt, false);
+    await h.api('GET', `/exams/${futureExam.examId}/intro`, f.otherTeacher, undefined, 403);
+  });
+  it('EXAM-05 blocks structural exam changes and adding questions once attempts exist', async () => {
+    const e = await h.exam(f);
+    await h.startAttempt(f, e);
+    const extraQuestion = await h.question(f);
+    await h.api('POST', `/exams/${e.examId}/questions`, f.teacher,
+      { questions: [{ questionId: extraQuestion.questionId, score: 5, orderIndex: 1 }] }, 409);
+    await h.api('PUT', `/exams/${e.examId}`, f.teacher, { durationMinutes: 90 }, 409);
+    await h.api('PUT', `/exams/${e.examId}`, f.teacher, { title: 'Updated title only' }, 200);
+    await h.api('PUT', `/exams/${e.examId}`, f.teacher, { endTime: h.time(-60) }, 400);
   });
 });
 
@@ -486,6 +523,72 @@ describe('ATTEMPT / EXAM-GRADE / RESULT - timed exam lifecycle', () => {
     const e = await h.exam(f);
     await h.startAttempt(f, e);
     await h.api('GET', `/exams/${e.examId}/attempts`, f.otherTeacher, undefined, 403);
+  });
+  it('ATTEMPT-12 keeps shuffled question and option order stable on refresh', async () => {
+    const e = await h.exam(f);
+    await h.query('UPDATE exams SET "shuffleQuestions"=true, "shuffleAnswers"=true WHERE "examId"=$1', [e.examId]);
+    for (let i = 1; i <= 4; i++) {
+      const q = await h.question(f, 'MULTIPLE_ANSWER');
+      await h.query('INSERT INTO exam_questions ("examId","questionId",score,"orderIndex") VALUES ($1,$2,2,$3)', [e.examId, q.questionId, i]);
+    }
+    const first = await h.startAttempt(f, e);
+    const second = await h.startAttempt(f, e);
+    assert.equal(first.attemptId, second.attemptId);
+    assert.deepEqual(first.questions.map(q => q.questionId), second.questions.map(q => q.questionId));
+    assert.deepEqual(
+      first.questions.map(q => q.options.map(o => o.optionId)),
+      second.questions.map(q => q.options.map(o => o.optionId))
+    );
+  });
+  it('ATTEMPT-13 handles concurrent start and submit requests safely', async () => {
+    const e = await h.exam(f);
+    const [a1, a2] = await Promise.all([h.startAttempt(f, e), h.startAttempt(f, e)]);
+    assert.equal(a1.attemptId, a2.attemptId);
+    assert.equal((await h.query('SELECT * FROM exam_attempts WHERE "examId"=$1', [e.examId])).rowCount, 1);
+    await h.answer(f, e, a1);
+    const outcomes = await Promise.allSettled([
+      h.api('POST', `/exams/attempts/${a1.attemptId}/submit`, f.student, {}),
+      h.api('POST', `/exams/attempts/${a1.attemptId}/submit`, f.student, {})
+    ]);
+    assert.equal(outcomes.filter(o => o.status === 'fulfilled').length, 1);
+    const stored = await h.row('SELECT * FROM exam_attempts WHERE "attemptId"=$1', [a1.attemptId]);
+    assert.equal(stored.status, 'GRADED');
+    assert.equal(Number(stored.score), 10);
+  });
+  it('ATTEMPT-14 auto-submits expired attempts without a browser submit request', async () => {
+    const e = await h.exam(f);
+    const a = await h.startAttempt(f, e);
+    await h.answer(f, e, a);
+    await h.query('UPDATE exam_attempts SET "startedAt"=$1 WHERE "attemptId"=$2', [h.time(-40), a.attemptId]);
+    const viewed = (await h.api('GET', `/exams/${e.examId}/my-result`, f.student)).data;
+    assert.equal(viewed.status, 'AUTO_SUBMITTED');
+    assert.equal(Number(viewed.score), 10);
+    const stored = await h.row('SELECT status, score FROM exam_attempts WHERE "attemptId"=$1', [a.attemptId]);
+    assert.equal(stored.status, 'AUTO_SUBMITTED');
+    assert.equal(Number(stored.score), 10);
+  });
+  it('RESULT-04 supports multi-attempt history, blocks outsiders, and isolates attempt detail', async () => {
+    const e = await h.exam(f, { resultMode: 'NO_VIEW' });
+    await h.query('UPDATE exams SET "maxAttempts"=2 WHERE "examId"=$1', [e.examId]);
+    const a1 = await h.startAttempt(f, e);
+    await h.answer(f, e, a1, [e.question.options[1].optionId]);
+    await h.api('POST', `/exams/attempts/${a1.attemptId}/submit`, f.student, {});
+    const a2 = await h.startAttempt(f, e);
+    await h.answer(f, e, a2, [e.question.options[0].optionId]);
+    await h.api('POST', `/exams/attempts/${a2.attemptId}/submit`, f.student, {});
+    await h.api('GET', `/exams/${e.examId}/my-result`, f.outsider, undefined, 403);
+    const hidden = (await h.api('GET', `/exams/${e.examId}/my-result`, f.student)).data;
+    assert.equal(hidden.attempts.length, 2);
+    assert.ok(hidden.attempts.every(item => item.score === null));
+    const studentDetailHidden = (await h.api('GET', `/exams/attempts/${a2.attemptId}`, f.student)).data;
+    assert.equal(studentDetailHidden.canViewResult, false);
+    assert.equal(studentDetailHidden.score, null);
+    assert.equal(studentDetailHidden.questions, null);
+    const teacherDetail = (await h.api('GET', `/exams/attempts/${a2.attemptId}`, f.teacher)).data;
+    assert.equal(Number(teacherDetail.score), 10);
+    assert.equal(teacherDetail.questions.length, 1);
+    await h.api('GET', `/exams/attempts/${a2.attemptId}`, f.otherTeacher, undefined, 403);
+    await h.api('GET', `/exams/attempts/${a2.attemptId}`, f.outsider, undefined, 403);
   });
 });
 

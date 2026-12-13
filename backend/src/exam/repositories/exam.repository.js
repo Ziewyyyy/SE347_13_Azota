@@ -103,7 +103,7 @@ class ExamRepository {
                     q."questionId", q."type", q."content", q."difficulty"
              FROM exam_questions eq
              INNER JOIN questions q ON eq."questionId" = q."questionId"
-             WHERE eq."examId" = $1 AND q."status" = 'ACTIVE'
+             WHERE eq."examId" = $1
              ORDER BY eq."orderIndex" ASC`,
             [examId]
         );
@@ -118,6 +118,24 @@ class ExamRepository {
         }
 
         return questions;
+    }
+
+    async findQuestionsByIds(questionIds) {
+        const res = await db.query(
+            `SELECT "questionId", "teacherId", "subjectId", "status", "type"
+             FROM questions
+             WHERE "questionId" = ANY($1::varchar[])`,
+            [questionIds]
+        );
+        return res.rows;
+    }
+
+    async countAllAttemptsByExamId(examId) {
+        const res = await db.query(
+            `SELECT COUNT(*)::int AS count FROM exam_attempts WHERE "examId" = $1`,
+            [examId]
+        );
+        return res.rows[0].count;
     }
 
     async updateStatus(examId, status) {
@@ -155,11 +173,119 @@ class ExamRepository {
         return res.rows[0];
     }
 
+    async findOrCreateActiveAttempt({ examId, studentId, maxAttempts }) {
+        const client = await db.pool.connect();
+        try {
+            await client.query('BEGIN');
+            await client.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [`${examId}:${studentId}`]);
+
+            const activeRes = await client.query(
+                `SELECT * FROM exam_attempts
+                 WHERE "examId" = $1 AND "studentId" = $2 AND "status" = 'IN_PROGRESS'
+                 ORDER BY "startedAt" DESC
+                 LIMIT 1`,
+                [examId, studentId]
+            );
+            if (activeRes.rows[0]) {
+                await client.query('COMMIT');
+                return { attempt: activeRes.rows[0], created: false };
+            }
+
+            const countRes = await client.query(
+                `SELECT COUNT(*)::int AS count FROM exam_attempts WHERE "examId" = $1 AND "studentId" = $2`,
+                [examId, studentId]
+            );
+            if (countRes.rows[0].count >= maxAttempts) {
+                await client.query('ROLLBACK');
+                const error = new Error(`Bạn đã sử dụng hết số lượt làm bài cho phép (${maxAttempts} lượt)`);
+                error.statusCode = 403;
+                throw error;
+            }
+
+            const createdRes = await client.query(
+                `INSERT INTO exam_attempts ("examId", "studentId", "status", "startedAt")
+                 VALUES ($1, $2, 'IN_PROGRESS', CURRENT_TIMESTAMP)
+                 RETURNING *`,
+                [examId, studentId]
+            );
+            await client.query('COMMIT');
+            return { attempt: createdRes.rows[0], created: true };
+        } catch (error) {
+            await client.query('ROLLBACK');
+            throw error;
+        } finally {
+            client.release();
+        }
+    }
+
+    async findExpiredInProgressAttempts({ examId, attemptId, graceSeconds = 0 } = {}) {
+        const conditions = [
+            `ea."status" = 'IN_PROGRESS'`,
+            `LEAST(ea."startedAt" + (e."durationMinutes" * INTERVAL '1 minute'), e."endTime") + ($1 * INTERVAL '1 second') <= CURRENT_TIMESTAMP`
+        ];
+        const params = [graceSeconds];
+        let index = 2;
+
+        if (examId) {
+            conditions.push(`ea."examId" = $${index++}`);
+            params.push(examId);
+        }
+        if (attemptId) {
+            conditions.push(`ea."attemptId" = $${index++}`);
+            params.push(attemptId);
+        }
+
+        const res = await db.query(
+            `SELECT ea."attemptId"
+             FROM exam_attempts ea
+             INNER JOIN exams e ON ea."examId" = e."examId"
+             WHERE ${conditions.join(' AND ')}`,
+            params
+        );
+        return res.rows.map(r => r.attemptId);
+    }
+
+    async runAttemptTransaction(attemptId, handler) {
+        const client = await db.pool.connect();
+        try {
+            await client.query('BEGIN');
+            const lockRes = await client.query(
+                `SELECT ea.*, e."durationMinutes", e."totalScore", e."resultMode", e."title" AS "examTitle",
+                        e."endTime" AS "examEndTime", e."teacherId", e."classId", e."status" AS "examStatus"
+                 FROM exam_attempts ea
+                 INNER JOIN exams e ON ea."examId" = e."examId"
+                 WHERE ea."attemptId" = $1
+                 FOR UPDATE OF ea`,
+                [attemptId]
+            );
+            const attempt = lockRes.rows[0] || null;
+            const result = await handler(attempt, client);
+            await client.query('COMMIT');
+            return result;
+        } catch (error) {
+            await client.query('ROLLBACK');
+            throw error;
+        } finally {
+            client.release();
+        }
+    }
+
+    async getStudentAttemptsByExamId(examId, studentId) {
+        const res = await db.query(
+            `SELECT *
+             FROM exam_attempts
+             WHERE "examId" = $1 AND "studentId" = $2
+             ORDER BY "startedAt" DESC`,
+            [examId, studentId]
+        );
+        return res.rows;
+    }
+
     async findAttemptById(attemptId) {
         const res = await db.query(
             `SELECT ea.*, e."durationMinutes", e."totalScore", e."resultMode", e."title" AS "examTitle",
-                    e."endTime" AS "examEndTime", e."teacherId", e."classId",
-                    u."fullName" AS "studentName", st."studentCode"
+                    e."endTime" AS "examEndTime", e."teacherId", e."classId", e."status" AS "examStatus",
+                    u."fullName" AS "studentName", u."email" AS "studentEmail", st."studentCode"
              FROM exam_attempts ea
              INNER JOIN exams e ON ea."examId" = e."examId"
              INNER JOIN students st ON ea."studentId" = st."studentId"
@@ -239,8 +365,8 @@ class ExamRepository {
         return res.rows[0];
     }
 
-    async submitAttempt(attemptId, { score, status }) {
-        const res = await db.query(
+    async submitAttempt(attemptId, { score, status }, client = db) {
+        const res = await client.query(
             `UPDATE exam_attempts 
              SET "score" = $1, "status" = $2, "submittedAt" = CURRENT_TIMESTAMP
              WHERE "attemptId" = $3
@@ -263,8 +389,8 @@ class ExamRepository {
         return res.rows;
     }
 
-    async gradeObjectiveAnswer(attemptId, questionId, score, isCorrect) {
-        const res = await db.query(
+    async gradeObjectiveAnswer(attemptId, questionId, score, isCorrect, client = db) {
+        const res = await client.query(
             `UPDATE student_answers 
              SET "score" = $1, "isCorrect" = $2, "updatedAt" = CURRENT_TIMESTAMP
              WHERE "attemptId" = $3 AND "questionId" = $4

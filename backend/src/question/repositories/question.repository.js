@@ -19,11 +19,14 @@ class QuestionRepository {
             if (options && options.length > 0) {
                 for (let i = 0; i < options.length; i++) {
                     const opt = options[i];
+                    const optionOrder = opt.orderIndex !== undefined
+                        ? opt.orderIndex
+                        : (opt.optionOrder !== undefined ? opt.optionOrder : i);
                     const optRes = await client.query(
                         `INSERT INTO question_options ("questionId", "content", "isCorrect", "optionOrder")
                          VALUES ($1, $2, $3, $4)
                          RETURNING *`,
-                        [question.questionId, opt.content.trim(), Boolean(opt.isCorrect), opt.optionOrder || i]
+                        [question.questionId, opt.content.trim(), Boolean(opt.isCorrect), optionOrder]
                     );
                     createdOptions.push(optRes.rows[0]);
                 }
@@ -97,6 +100,62 @@ class QuestionRepository {
         return res.rows;
     }
 
+    async countAll({ subjectId, teacherId, type, difficulty, search } = {}) {
+        let query = `
+            SELECT COUNT(*)::int AS total
+            FROM questions q
+            WHERE q."status" = 'ACTIVE'
+        `;
+        const conditions = [];
+        const params = [];
+        let index = 1;
+
+        if (subjectId) {
+            conditions.push(`q."subjectId" = $${index++}`);
+            params.push(subjectId);
+        }
+        if (teacherId) {
+            conditions.push(`q."teacherId" = $${index++}`);
+            params.push(teacherId);
+        }
+        if (type) {
+            conditions.push(`q."type" = $${index++}`);
+            params.push(type);
+        }
+        if (difficulty) {
+            conditions.push(`q."difficulty" = $${index++}`);
+            params.push(difficulty);
+        }
+        if (search) {
+            conditions.push(`q."content" ILIKE $${index++}`);
+            params.push(`%${search.trim()}%`);
+        }
+
+        if (conditions.length > 0) {
+            query += ' AND ' + conditions.join(' AND ');
+        }
+
+        const res = await db.query(query, params);
+        return res.rows[0].total;
+    }
+
+    async findSubjectById(subjectId) {
+        const res = await db.query(`SELECT * FROM subjects WHERE "subjectId" = $1`, [subjectId]);
+        return res.rows[0];
+    }
+
+    async isUsedInExamAttempts(questionId) {
+        const res = await db.query(
+            `SELECT 1
+             FROM exam_questions eq
+             INNER JOIN exam_attempts ea ON ea."examId" = eq."examId"
+             WHERE eq."questionId" = $1
+             LIMIT 1`,
+            [questionId]
+        );
+        return res.rowCount > 0;
+    }
+
     async findById(questionId) {
         const questionRes = await db.query(
             `SELECT q.*, s."subjectName", s."subjectCode", u."fullName" AS "teacherName"
@@ -168,11 +227,14 @@ class QuestionRepository {
                 const createdOptions = [];
                 for (let i = 0; i < options.length; i++) {
                     const opt = options[i];
+                    const optionOrder = opt.orderIndex !== undefined
+                        ? opt.orderIndex
+                        : (opt.optionOrder !== undefined ? opt.optionOrder : i);
                     const optRes = await client.query(
                         `INSERT INTO question_options ("questionId", "content", "isCorrect", "optionOrder")
                          VALUES ($1, $2, $3, $4)
                          RETURNING *`,
-                        [questionId, opt.content.trim(), Boolean(opt.isCorrect), opt.optionOrder || i]
+                        [questionId, opt.content.trim(), Boolean(opt.isCorrect), optionOrder]
                     );
                     createdOptions.push(optRes.rows[0]);
                 }

@@ -3,7 +3,12 @@ const questionRepo = require('../repositories/question.repository');
 class QuestionService {
     _validateQuestionOptions(type, options) {
         if (type === 'ESSAY') {
-            return; // Câu tự luận không bắt buộc options
+            if (Array.isArray(options) && options.length > 0) {
+                const error = new Error('Câu hỏi tự luận không được có danh sách đáp án trắc nghiệm');
+                error.statusCode = 400;
+                throw error;
+            }
+            return;
         }
 
         if (!options || !Array.isArray(options) || options.length < 2) {
@@ -41,6 +46,13 @@ class QuestionService {
     }
 
     async createQuestion(data, currentUser) {
+        const subject = await questionRepo.findSubjectById(data.subjectId);
+        if (!subject || subject.status !== 'ACTIVE') {
+            const error = new Error('Môn học không tồn tại hoặc đã bị vô hiệu hóa');
+            error.statusCode = 404;
+            throw error;
+        }
+
         let teacherId;
         if (currentUser.role === 'TEACHER') {
             const teacher = await questionRepo.findTeacherByUserId(currentUser.userId);
@@ -51,6 +63,11 @@ class QuestionService {
             }
             teacherId = teacher.teacherId;
         } else {
+            if (!data.teacherId) {
+                const error = new Error('Vui lòng chỉ định mã giảng viên cho câu hỏi');
+                error.statusCode = 400;
+                throw error;
+            }
             teacherId = data.teacherId;
         }
 
@@ -63,13 +80,15 @@ class QuestionService {
             content: data.content,
             difficulty: data.difficulty,
             defaultScore: data.defaultScore,
-            options: data.options
+            options: data.type === 'ESSAY' ? [] : data.options
         });
     }
 
     async getQuestions(query, currentUser) {
         const { subjectId, type, difficulty, search, page = 1, limit = 20 } = query;
-        const offset = (Math.max(1, parseInt(page)) - 1) * parseInt(limit);
+        const parsedPage = Math.max(1, parseInt(page, 10) || 1);
+        const parsedLimit = Math.max(1, parseInt(limit, 10) || 20);
+        const offset = (parsedPage - 1) * parsedLimit;
 
         let teacherId;
         if (currentUser.role === 'TEACHER') {
@@ -79,66 +98,76 @@ class QuestionService {
             }
         }
 
-        const questions = await questionRepo.findAll({
+        const filters = {
             subjectId,
             teacherId,
             type,
             difficulty,
-            search,
-            limit: parseInt(limit),
-            offset
-        });
+            search
+        };
+
+        const [questions, total] = await Promise.all([
+            questionRepo.findAll({
+                ...filters,
+                limit: parsedLimit,
+                offset
+            }),
+            questionRepo.countAll(filters)
+        ]);
 
         return {
-            page: parseInt(page),
-            limit: parseInt(limit),
-            total: questions.length,
+            page: parsedPage,
+            limit: parsedLimit,
+            total,
             data: questions
         };
     }
 
-    async getQuestionById(questionId) {
+    async getQuestionById(questionId, currentUser) {
         const question = await questionRepo.findById(questionId);
         if (!question || question.status !== 'ACTIVE') {
             const error = new Error('Câu hỏi không tồn tại hoặc đã bị vô hiệu hóa');
             error.statusCode = 404;
             throw error;
         }
+
+        if (currentUser && currentUser.role === 'TEACHER') {
+            const teacher = await questionRepo.findTeacherByUserId(currentUser.userId);
+            if (!teacher || teacher.teacherId !== question.teacherId) {
+                const error = new Error('Bạn không có quyền truy cập câu hỏi này');
+                error.statusCode = 403;
+                throw error;
+            }
+        }
+
         return question;
     }
 
     async updateQuestion(questionId, data, currentUser) {
-        const question = await this.getQuestionById(questionId);
+        const question = await this.getQuestionById(questionId, currentUser);
 
-        if (currentUser.role === 'TEACHER') {
-            const teacher = await questionRepo.findTeacherByUserId(currentUser.userId);
-            if (!teacher || teacher.teacherId !== question.teacherId) {
-                const error = new Error('Bạn không có quyền chỉnh sửa câu hỏi này');
-                error.statusCode = 403;
-                throw error;
-            }
+        const isUsedInAttempts = await questionRepo.isUsedInExamAttempts(questionId);
+        if (isUsedInAttempts && (data.type !== undefined || data.options !== undefined)) {
+            const error = new Error('Câu hỏi đã có lượt làm bài thi, không thể thay đổi loại câu hỏi hoặc đáp án');
+            error.statusCode = 409;
+            throw error;
         }
 
         const type = data.type || question.type;
-        if (data.options) {
-            this._validateQuestionOptions(type, data.options);
+        const effectiveOptions = data.options !== undefined
+            ? data.options
+            : (type === 'ESSAY' ? [] : question.options);
+
+        if (data.type !== undefined || data.options !== undefined) {
+            this._validateQuestionOptions(type, effectiveOptions);
         }
 
-        return await questionRepo.update(questionId, data, data.options);
+        const optionsToSave = type === 'ESSAY' && data.type === 'ESSAY' ? [] : data.options;
+        return await questionRepo.update(questionId, data, optionsToSave);
     }
 
     async deleteQuestion(questionId, currentUser) {
-        const question = await this.getQuestionById(questionId);
-
-        if (currentUser.role === 'TEACHER') {
-            const teacher = await questionRepo.findTeacherByUserId(currentUser.userId);
-            if (!teacher || teacher.teacherId !== question.teacherId) {
-                const error = new Error('Bạn không có quyền xóa câu hỏi này');
-                error.statusCode = 403;
-                throw error;
-            }
-        }
-
+        await this.getQuestionById(questionId, currentUser);
         await questionRepo.softDelete(questionId);
         return { message: 'Đã vô hiệu hóa câu hỏi thành công' };
     }
