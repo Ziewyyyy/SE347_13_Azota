@@ -32,6 +32,8 @@ import StudentLayout from "./layouts/StudentLayout";
 import StudentDashboard from "./pages/student/StudentDashboard";
 import StudentClasses from "./pages/student/StudentClasses";
 import StudentClassDetail from "./pages/student/StudentClassDetail";
+import StudentAssignments from "./pages/student/StudentAssignments";
+import StudentAssignmentDetail from "./pages/student/StudentAssignmentDetail";
 
 // Teacher
 import TeacherLayout from "./layouts/TeacherLayout";
@@ -220,7 +222,12 @@ export default function App() {
 
               <Route
                 path="assignments"
-                element={<StudentPlaceholder />}
+                element={<StudentAssignments />}
+              />
+
+              <Route
+                path="assignments/:assignmentId"
+                element={<StudentAssignmentDetail />}
               />
 
               <Route
