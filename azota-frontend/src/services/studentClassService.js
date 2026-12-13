@@ -31,3 +31,9 @@ export async function joinStudentClass(inviteCode) {
   }
   return data;
 }
+
+export async function leaveStudentClass(classId) {
+  const { data } = await axiosClient.post(`/classes/${encodeURIComponent(classId)}/leave`);
+  if (data?.success !== true) throw new Error(data?.message || "Không thể rời lớp học.");
+  return data.message || "Đã rời lớp học.";
+}

@@ -4,7 +4,6 @@ import {
   Routes,
   Route,
   Navigate,
-  useLocation,
 } from "react-router-dom";
 
 import { AuthProvider } from "./context/AuthContext";
@@ -39,6 +38,7 @@ import StudentExamIntro from "./pages/student/StudentExamIntro";
 import StudentExamAttempt from "./pages/student/StudentExamAttempt";
 import StudentResults from "./pages/student/StudentResults";
 import StudentExamResult from "./pages/student/StudentExamResult";
+import StudentNotifications from "./pages/student/StudentNotifications";
 
 // Teacher
 import TeacherLayout from "./layouts/TeacherLayout";
@@ -98,30 +98,6 @@ function DashboardRedirect() {
 
   return <Navigate to="/login" replace />;
 }
-
-// ==========================================
-// STUDENT PLACEHOLDER
-// ==========================================
-function StudentPlaceholder() {
-  const location = useLocation();
-
-  const titles = {
-    "/student/classes": "Lớp học của tôi",
-    "/student/assignments": "Bài tập",
-    "/student/exams": "Bài kiểm tra",
-    "/student/results": "Kết quả học tập",
-    "/student/notifications": "Thông báo",
-    "/student/profile": "Hồ sơ cá nhân",
-  };
-
-  return (
-    <div>
-      <h1>{titles[location.pathname] || "Trang sinh viên"}</h1>
-      <p>Chức năng đang được phát triển.</p>
-    </div>
-  );
-}
-
 
 // ==========================================
 // MAIN APP
@@ -262,7 +238,7 @@ export default function App() {
 
               <Route
                 path="notifications"
-                element={<StudentPlaceholder />}
+                element={<StudentNotifications />}
               />
 
               <Route

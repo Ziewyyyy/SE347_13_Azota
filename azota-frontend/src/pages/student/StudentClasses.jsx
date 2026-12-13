@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { BookOpen, Users } from "lucide-react";
 import {
   getStudentClassErrorMessage,
@@ -9,6 +9,7 @@ import {
 import "../../styles/StudentClasses.css";
 
 export default function StudentClasses() {
+  const location = useLocation();
   const [classes, setClasses] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
@@ -70,6 +71,7 @@ export default function StudentClasses() {
         </div>
         <button type="button" className="student-classes-refresh" onClick={loadClasses} disabled={loading || joining}>Làm mới</button>
       </div>
+      {location.state?.classMessage && <p className="student-classes-success" role="status">{location.state.classMessage}</p>}
 
       <form className="student-join-form" onSubmit={handleJoin}>
         <h2>Tham gia lớp học</h2>

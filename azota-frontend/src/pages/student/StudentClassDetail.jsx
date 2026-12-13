@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
-import { getStudentClass, getStudentClassErrorMessage } from "../../services/studentClassService";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { getStudentClass, getStudentClassErrorMessage, leaveStudentClass } from "../../services/studentClassService";
 import "../../styles/StudentClasses.css";
 
 export default function StudentClassDetail() {
@@ -9,9 +9,12 @@ export default function StudentClassDetail() {
 }
 
 function ClassDetailContent({ classId }) {
+  const navigate = useNavigate();
   const [classRoom, setClassRoom] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [leaving, setLeaving] = useState(false);
+  const [leaveError, setLeaveError] = useState("");
 
   useEffect(() => {
     let active = true;
@@ -21,6 +24,19 @@ function ClassDetailContent({ classId }) {
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [classId]);
+
+  const handleLeave = async () => {
+    if (!window.confirm("Bạn muốn rời lớp học này?")) return;
+    setLeaving(true);
+    setLeaveError("");
+    try {
+      const message = await leaveStudentClass(classId);
+      navigate("/student/classes", { replace: true, state: { classMessage: message } });
+    } catch (requestError) {
+      setLeaveError(getStudentClassErrorMessage(requestError));
+      setLeaving(false);
+    }
+  };
 
   return (
     <div className="student-classes-page">
@@ -47,6 +63,11 @@ function ClassDetailContent({ classId }) {
               <div><dt>Trạng thái</dt><dd>{classRoom.status === "ACTIVE" ? "Đang hoạt động" : classRoom.status === "CLOSED" ? "Đã đóng" : "Đã lưu trữ"}</dd></div>
             </dl>
           </section>
+          <div className="student-class-leave">
+            <p>Rời lớp sẽ chấm dứt quyền truy cập lớp và bài tập khi bạn không còn là thành viên hoạt động.</p>
+            <button type="button" onClick={handleLeave} disabled={leaving}>{leaving ? "Đang rời lớp..." : "Rời lớp"}</button>
+            {leaveError && <p className="student-classes-error" role="alert">{leaveError}</p>}
+          </div>
         </>
       )}
     </div>
