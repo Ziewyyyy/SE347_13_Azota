@@ -103,9 +103,10 @@ async function api(method, route, actor, body, expected = 200) {
     signal: AbortSignal.timeout(10_000),
   });
   const json = await response.json();
-  assert.equal(response.status, expected, `${method} ${route}: ${JSON.stringify(json)}`);
-  if (expected >= 400) assert.equal(json.success, false);
-  else assert.equal(json.success, true);
+  const allowedStatuses = Array.isArray(expected) ? expected : [expected];
+  assert.ok(allowedStatuses.includes(response.status),
+    `${method} ${route}: expected ${allowedStatuses.join(' or ')}, got ${response.status} ${JSON.stringify(json)}`);
+  assert.equal(json.success, response.status < 400);
   return json;
 }
 

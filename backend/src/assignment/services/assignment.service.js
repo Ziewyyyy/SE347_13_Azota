@@ -1,217 +1,164 @@
 const assignmentRepo = require('../repositories/assignment.repository');
 const classRepo = require('../../class/repositories/class.repository');
+const db = require('../../config/database');
 const { uploadDocumentToCloudinary } = require('../../config/cloudinary');
 const { assertClassAccess } = require('../../utils/access.util');
+const { httpError } = require('../../utils/http-error');
+
+function requireActive(assignment) {
+    if (assignment?.status !== 'ACTIVE') throw httpError(404, 'Bài tập không tồn tại hoặc đã bị vô hiệu hóa');
+    return assignment;
+}
+
+function checkSchedule(startTime, deadline) {
+    if (startTime && new Date(startTime) >= new Date(deadline)) {
+        throw httpError(400, 'Hạn nộp phải sau thời điểm mở bài tập');
+    }
+}
+
+function checkTeacher(assignment, teacherId) {
+    if (teacherId !== null && assignment.classTeacherId !== teacherId) {
+        throw httpError(403, 'Bạn không có quyền quản lý bài tập này');
+    }
+}
 
 class AssignmentService {
-    // tao bai moi
     async createAssignment(classId, data, currentUser, fileBuffer, originalFilename) {
-        const classRoom = await classRepo.findById(classId);
-        if (!classRoom) {
-            const error = new Error('Lớp học không tồn tại');
-            error.statusCode = 404;
-            throw error;
-        }
+        return db.transaction(async client => {
+            const classRoom = await classRepo.lockClass(classId, client);
+            if (!classRoom) throw httpError(404, 'Lớp học không tồn tại');
+            await assertClassAccess(classRoom, currentUser, true, client);
+            if (classRoom.status !== 'ACTIVE') throw httpError(409, 'Lớp học không hoạt động');
 
-        let teacherId;
-        if (currentUser.role === 'TEACHER') {
-            const teacher = await assignmentRepo.findTeacherByUserId(currentUser.userId);
-            if (!teacher || teacher.teacherId !== classRoom.teacherId) {
-                const error = new Error('Bạn không có quyền giao bài tập cho lớp học này');
-                error.statusCode = 403;
-                throw error;
-            }
-            teacherId = teacher.teacherId;
-        } else {
-            teacherId = classRoom.teacherId;
-        }
-
-        let fileUrl = data.fileUrl;
-        if (fileBuffer) {
-            fileUrl = await uploadDocumentToCloudinary(fileBuffer, originalFilename, 'azota/assignment_attachments');
-        }
-
-        return await assignmentRepo.create({
-            classId: classRoom.classId,
-            teacherId,
-            title: data.title,
-            description: data.description,
-            fileUrl,
-            startTime: data.startTime,
-            deadline: data.deadline,
-            maxScore: data.maxScore,
-            allowLate: data.allowLate
+            const startTime = data.startTime ?? new Date();
+            checkSchedule(startTime, data.deadline);
+            const fileUrl = fileBuffer
+                ? await uploadDocumentToCloudinary(fileBuffer, originalFilename, 'azota/assignment_attachments')
+                : null;
+            return assignmentRepo.create({
+                ...data,
+                classId: classRoom.classId,
+                teacherId: classRoom.teacherId,
+                startTime,
+                fileUrl,
+                fileName: originalFilename
+            }, client);
         });
     }
 
-    async getAssignmentsByClass(classId, currentUser) {
+    async getClass(classId) {
         const classRoom = await classRepo.findById(classId);
-        if (!classRoom) {
-            const error = new Error('Lớp học không tồn tại');
-            error.statusCode = 404;
-            throw error;
-        }
+        if (!classRoom) throw httpError(404, 'Lớp học không tồn tại');
+        return classRoom;
+    }
 
+    async getStudent(userId) {
+        const student = await assignmentRepo.findStudentByUserId(userId);
+        if (!student) throw httpError(404, 'Hồ sơ sinh viên không tồn tại');
+        return student;
+    }
+
+    async getManagingTeacherId(user) {
+        if (user.role === 'ADMIN') return null;
+        if (user.role === 'TEACHER') {
+            const teacher = await assignmentRepo.findTeacherByUserId(user.userId);
+            if (teacher) return teacher.teacherId;
+        }
+        throw httpError(403, 'Bạn không có quyền quản lý bài tập');
+    }
+
+    async getAssignmentsByClass(classId, currentUser) {
+        const classRoom = await this.getClass(classId);
         await assertClassAccess(classRoom, currentUser);
-        if (currentUser.role === 'STUDENT') {
-            const student = await assignmentRepo.findStudentByUserId(currentUser.userId);
-            if (!student) {
-                const error = new Error('Hồ sơ sinh viên không tồn tại');
-                error.statusCode = 404;
-                throw error;
-            }
-            return await assignmentRepo.findByClassId(classRoom.classId, { studentId: student.studentId });
-        }
-
-        return await assignmentRepo.findByClassId(classRoom.classId);
+        const student = currentUser.role === 'STUDENT' ? await this.getStudent(currentUser.userId) : null;
+        return assignmentRepo.findByClassId(classRoom.classId, { studentId: student?.studentId });
     }
 
     async getAssignmentById(assignmentId, currentUser) {
-        const assignment = await assignmentRepo.findById(assignmentId);
-        if (!assignment || assignment.status !== 'ACTIVE') {
-            const error = new Error('Bài tập không tồn tại hoặc đã bị vô hiệu hóa');
-            error.statusCode = 404;
-            throw error;
-        }
-        if (currentUser) {
-            const classRoom = await classRepo.findById(assignment.classId);
-            await assertClassAccess(classRoom, currentUser);
-        }
+        const assignment = requireActive(await assignmentRepo.findById(assignmentId));
+        await assertClassAccess(await this.getClass(assignment.classId), currentUser);
         return assignment;
     }
 
     async updateAssignment(assignmentId, data, currentUser, fileBuffer, originalFilename) {
-        const assignment = await this.getAssignmentById(assignmentId);
-
-        if (currentUser.role === 'TEACHER') {
-            const teacher = await assignmentRepo.findTeacherByUserId(currentUser.userId);
-            if (!teacher || teacher.teacherId !== assignment.teacherId) {
-                const error = new Error('Bạn không có quyền chỉnh sửa bài tập này');
-                error.statusCode = 403;
-                throw error;
+        const teacherId = await this.getManagingTeacherId(currentUser);
+        return db.transaction(async client => {
+            const assignment = requireActive(await assignmentRepo.lockAssignment(assignmentId, client, true));
+            checkTeacher(assignment, teacherId);
+            checkSchedule(data.startTime ?? assignment.startTime, data.deadline ?? assignment.deadline);
+            if (data.maxScore !== undefined && await assignmentRepo.hasGradeAbove(assignmentId, data.maxScore, client)) {
+                throw httpError(409, 'Điểm tối đa mới thấp hơn điểm đã chấm');
             }
-        }
-
-        let fileUrl = assignment.fileUrl;
-        if (fileBuffer) {
-            fileUrl = await uploadDocumentToCloudinary(fileBuffer, originalFilename, 'azota/assignment_attachments');
-        }
-
-        return await assignmentRepo.update(assignment.assignmentId, {
-            ...data,
-            fileUrl
+            const fileUrl = fileBuffer
+                ? await uploadDocumentToCloudinary(fileBuffer, originalFilename, 'azota/assignment_attachments')
+                : null;
+            return assignmentRepo.update(assignmentId, { ...data, fileUrl, fileName: originalFilename }, client);
         });
     }
 
-    // Soft delete
     async deleteAssignment(assignmentId, currentUser) {
-        const assignment = await this.getAssignmentById(assignmentId);
-
-        if (currentUser.role === 'TEACHER') {
-            const teacher = await assignmentRepo.findTeacherByUserId(currentUser.userId);
-            if (!teacher || teacher.teacherId !== assignment.teacherId) {
-                const error = new Error('Bạn không có quyền xóa bài tập này');
-                error.statusCode = 403;
-                throw error;
-            }
-        }
-
-        await assignmentRepo.softDelete(assignment.assignmentId);
+        const teacherId = await this.getManagingTeacherId(currentUser);
+        await db.transaction(async client => {
+            const assignment = requireActive(await assignmentRepo.lockAssignment(assignmentId, client, true));
+            checkTeacher(assignment, teacherId);
+            await assignmentRepo.softDelete(assignmentId, client);
+        });
         return { message: 'Đã xóa bài tập thành công' };
     }
 
     async submitAssignment(assignmentId, { content }, fileBuffer, originalFilename, currentUser) {
-        const student = await assignmentRepo.findStudentByUserId(currentUser.userId);
-        if (!student) {
-            const error = new Error('Hồ sơ sinh viên không tồn tại');
-            error.statusCode = 404;
-            throw error;
-        }
+        const student = await this.getStudent(currentUser.userId);
+        if (!content && !fileBuffer?.length) throw httpError(400, 'Vui lòng nhập nội dung hoặc đính kèm file nộp bài');
 
-        const assignment = await this.getAssignmentById(assignmentId);
-        const member = await classRepo.findMember(assignment.classId, student.studentId);
-        if (!member || member.status !== 'ACTIVE') {
-            const error = new Error('Bạn không phải là thành viên hoạt động trong lớp này');
-            error.statusCode = 403;
-            throw error;
-        }
-        const now = new Date();
-        const deadline = new Date(assignment.deadline);
-        if (assignment.startTime && now < new Date(assignment.startTime)) {
-            const error = new Error('Chưa đến thời gian nộp bài tập');
-            error.statusCode = 403;
-            throw error;
-        }
-        const existingSubmission = await assignmentRepo.findSubmission(assignment.assignmentId, student.studentId);
-        if (existingSubmission && (!assignment.allowResubmission || now > deadline)) {
-            const error = new Error('Bài tập không cho phép nộp lại hoặc đã quá hạn nộp lại');
-            error.statusCode = 403;
-            throw error;
-        }
-        let status = 'SUBMITTED';
+        return db.transaction(async client => {
+            const assignment = requireActive(await assignmentRepo.lockAssignment(assignmentId, client, false));
+            const { rows: [member] } = await client.query(
+                'SELECT "status" FROM class_members WHERE "classId" = $1 AND "studentId" = $2 FOR SHARE',
+                [assignment.classId, student.studentId]
+            );
+            if (member?.status !== 'ACTIVE') throw httpError(403, 'Bạn không phải là thành viên hoạt động trong lớp này');
 
-        if (now > deadline) {
-            if (!assignment.allowLate) {
-                const error = new Error('Đã quá thời hạn nộp bài. Bài tập này không cho phép nộp muộn.');
-                error.statusCode = 403;
-                throw error;
+            const submittedAt = new Date();
+            const late = submittedAt > new Date(assignment.deadline);
+            if (assignment.startTime && submittedAt < new Date(assignment.startTime)) {
+                throw httpError(403, 'Chưa đến thời gian nộp bài tập');
             }
-            status = 'LATE';
-        }
+            if (late && !assignment.allowLate) {
+                throw httpError(403, 'Đã quá hạn nộp bài. Bài tập không cho phép nộp muộn');
+            }
+            const mayReplace = assignment.allowResubmission && !late;
+            // Reserve the current submission before uploading. A concurrent duplicate with
+            // resubmission disabled gets no row and cannot overwrite or upload a file.
+            const status = late ? 'LATE' : 'SUBMITTED';
+            const submission = await assignmentRepo.upsertSubmission({
+                assignmentId, studentId: student.studentId, content, status, mayReplace, submittedAt
+            }, client);
+            if (!submission) throw httpError(403, 'Bài tập không cho phép nộp lại hoặc đã quá hạn nộp lại');
 
-        let fileUrl = null;
-        if (fileBuffer) {
-            fileUrl = await uploadDocumentToCloudinary(fileBuffer, originalFilename, 'azota/assignment_submissions');
-        }
-
-        if (!content && !fileUrl) {
-            const error = new Error('Vui lòng nhập nội dung hoặc đính kèm file nộp bài');
-            error.statusCode = 400;
-            throw error;
-        }
-
-        const submission = await assignmentRepo.upsertSubmission({
-            assignmentId: assignment.assignmentId,
-            studentId: student.studentId,
-            content,
-            fileUrl,
-            status
+            if (fileBuffer?.length) {
+                const fileUrl = await uploadDocumentToCloudinary(fileBuffer, originalFilename, 'azota/assignment_submissions');
+                await assignmentRepo.addSubmissionFile(submission.submissionId, fileUrl, originalFilename, client);
+            }
+            const saved = await assignmentRepo.findSubmission(assignmentId, student.studentId, client);
+            return {
+                submission: saved,
+                message: late ? 'Đã nộp bài tập (Ghi nhận nộp trễ)' : 'Nộp bài tập thành công'
+            };
         });
-
-        return {
-            submission,
-            message: status === 'LATE' ? 'Đã nộp bài tập (Ghi nhận nộp trễ)' : 'Nộp bài tập thành công'
-        };
     }
 
     async getMySubmission(assignmentId, currentUser) {
         await this.getAssignmentById(assignmentId, currentUser);
-        const student = await assignmentRepo.findStudentByUserId(currentUser.userId);
-        if (!student) {
-            const error = new Error('Hồ sơ sinh viên không tồn tại');
-            error.statusCode = 404;
-            throw error;
-        }
-
-        const submission = await assignmentRepo.findSubmission(assignmentId, student.studentId);
-        return submission || null;
+        const student = await this.getStudent(currentUser.userId);
+        return (await assignmentRepo.findSubmission(assignmentId, student.studentId)) ?? null;
     }
 
     async getSubmissions(assignmentId, currentUser) {
-        const assignment = await this.getAssignmentById(assignmentId);
-
-        if (currentUser.role === 'TEACHER') {
-            const teacher = await assignmentRepo.findTeacherByUserId(currentUser.userId);
-            if (!teacher || teacher.teacherId !== assignment.teacherId) {
-                const error = new Error('Bạn không có quyền xem bài nộp của bài tập này');
-                error.statusCode = 403;
-                throw error;
-            }
-        }
-
-        const submissions = await assignmentRepo.getSubmissionsByAssignmentId(assignment.assignmentId);
+        const assignment = requireActive(await assignmentRepo.findById(assignmentId));
+        await assertClassAccess(await this.getClass(assignment.classId), currentUser, true);
+        const submissions = await assignmentRepo.getSubmissionsByAssignmentId(assignmentId);
         return {
-            assignmentId: assignment.assignmentId,
+            assignmentId,
             assignmentTitle: assignment.title,
             maxScore: assignment.maxScore,
             totalSubmissions: submissions.length,
@@ -219,40 +166,19 @@ class AssignmentService {
         };
     }
 
-    //giang vien cham diem
     async gradeSubmission(submissionId, { score, feedback }, currentUser) {
-        const submission = await assignmentRepo.findSubmissionById(submissionId);
-        if (!submission) {
-            const error = new Error('Không tìm thấy bài nộp');
-            error.statusCode = 404;
-            throw error;
-        }
-
-        if (currentUser.role === 'TEACHER') {
-            const teacher = await assignmentRepo.findTeacherByUserId(currentUser.userId);
-            if (!teacher || teacher.teacherId !== submission.teacherId) {
-                const error = new Error('Bạn không có quyền chấm bài nộp này');
-                error.statusCode = 403;
-                throw error;
+        const teacherId = await this.getManagingTeacherId(currentUser);
+        const assignmentId = await assignmentRepo.findSubmissionAssignmentId(submissionId);
+        if (!assignmentId) throw httpError(404, 'Không tìm thấy bài nộp');
+        return db.transaction(async client => {
+            const assignment = requireActive(await assignmentRepo.lockAssignment(assignmentId, client, true));
+            checkTeacher(assignment, teacherId);
+            if (score > Number(assignment.maxScore)) {
+                throw httpError(400, `Điểm số phải nằm trong khoảng từ 0 đến ${assignment.maxScore}`);
             }
-        }
-
-        const numericScore = parseFloat(score);
-        if (isNaN(numericScore) || numericScore < 0 || numericScore > parseFloat(submission.maxScore)) {
-            const error = new Error(`Điểm số không hợp lệ. Phải nằm trong khoảng từ 0 đến ${submission.maxScore}`);
-            error.statusCode = 400;
-            throw error;
-        }
-
-        const updated = await assignmentRepo.gradeSubmission(submissionId, {
-            score: numericScore,
-            feedback
+            const updated = await assignmentRepo.gradeSubmission(submissionId, { score, feedback, gradedBy: teacherId }, client);
+            return { submission: updated, message: 'Chấm điểm bài nộp thành công' };
         });
-
-        return {
-            submission: updated,
-            message: 'Chấm điểm bài nộp thành công'
-        };
     }
 }
 

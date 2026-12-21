@@ -1,17 +1,23 @@
 const db = require('../../config/database');
 
 class SessionRespository {
-    async createSession({ userId, refreshTokenHash, expiresAt }) {
+    async createSession({ userId, refreshTokenHash, expiresAt, authVersion }) {
         const res = await db.query(
-            'INSERT INTO user_sessions ("userId", "refreshTokenHash", "expiresAt") VALUES ($1, $2, $3) RETURNING *',
-            [userId, refreshTokenHash, expiresAt]
+            `INSERT INTO user_sessions ("userId", "refreshTokenHash", "expiresAt")
+             SELECT "userId", $2, $3 FROM users
+             WHERE "userId" = $1 AND "status" = 'ACTIVE' AND "authVersion" = $4
+             FOR SHARE
+             RETURNING "sessionId"`,
+            [userId, refreshTokenHash, expiresAt, authVersion]
         );
         return res.rows[0];
     }
 
     async findValidSession(tokenHash) {
         const res = await db.query(
-            'SELECT * FROM user_sessions WHERE "refreshTokenHash" = $1 AND "revokedAt" IS NULL AND "expiresAt" > CURRENT_TIMESTAMP',
+            `SELECT u."userId", u."email", u."role", u."status", u."authVersion"
+             FROM user_sessions s JOIN users u ON s."userId" = u."userId"
+             WHERE s."refreshTokenHash" = $1 AND s."revokedAt" IS NULL AND s."expiresAt" > CURRENT_TIMESTAMP`,
             [tokenHash]
         );
         return res.rows[0];
@@ -24,8 +30,8 @@ class SessionRespository {
         );
     }
 
-    async revokeAllUserSessions(userId) {
-        await db.query(
+    async revokeAllUserSessions(userId, client = db) {
+        await client.query(
             'UPDATE user_sessions SET "revokedAt" = CURRENT_TIMESTAMP WHERE "userId" = $1 AND "revokedAt" IS NULL',
             [userId]
         );

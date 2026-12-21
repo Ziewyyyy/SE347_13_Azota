@@ -53,27 +53,6 @@ class SubjectRepository {
         return res.rows[0];
     }
 
-    async countClassesBySubject(subjectId) {
-        const res = await db.query(
-            'SELECT COUNT(*)::int AS count FROM classes WHERE "subjectId" = $1',
-            [subjectId]
-        );
-        return parseInt(res.rows[0].count, 10);
-    }
-
-    async countQuestionsBySubject(subjectId) {
-        const res = await db.query(
-            'SELECT COUNT(*)::int AS count FROM questions WHERE "subjectId" = $1',
-            [subjectId]
-        );
-        return parseInt(res.rows[0].count, 10);
-    }
-
-    async delete(subjectId) {
-        const res = await db.query('DELETE FROM subjects WHERE "subjectId" = $1 RETURNING *', [subjectId]);
-        return res.rows[0];
-    }
-
     async update(subjectId, data) {
         const fields = [];
         const values = [];
