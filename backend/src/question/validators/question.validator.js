@@ -8,6 +8,7 @@ const optionSchema = z.object({
 
 const createQuestionSchema = z.object({
     subjectId: z.string().uuid('Mã môn học không hợp lệ'),
+    teacherId: z.string().uuid('Mã giảng viên không hợp lệ').optional(),
     type: z.enum(['MULTIPLE_CHOICE', 'MULTIPLE_ANSWER', 'TRUE_FALSE', 'ESSAY'], {
         errorMap: () => ({ message: 'Loại câu hỏi phải là MULTIPLE_CHOICE, MULTIPLE_ANSWER, TRUE_FALSE hoặc ESSAY' })
     }),

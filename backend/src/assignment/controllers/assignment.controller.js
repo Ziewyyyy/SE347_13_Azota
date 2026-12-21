@@ -1,6 +1,7 @@
 const assignmentService = require('../services/assignment.service');
 const {
     createAssignmentSchema,
+    updateAssignmentSchema,
     submitAssignmentSchema,
     gradeSubmissionSchema
 } = require('../validators/assignment.validator');
@@ -50,7 +51,7 @@ class AssignmentController {
     async getAssignmentById(req, res, next) {
         try {
             const { id } = req.params;
-            const assignment = await assignmentService.getAssignmentById(id);
+            const assignment = await assignmentService.getAssignmentById(id, req.user);
 
             res.status(200).json({
                 success: true,

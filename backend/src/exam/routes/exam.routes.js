@@ -8,6 +8,7 @@ router.get('/:id/intro', authenticate, examController.getExamIntro);
 router.post('/:id/attempts', authenticate, authorize(ROLES.STUDENT), examController.startAttempt);
 router.get('/:id/my-result', authenticate, authorize(ROLES.STUDENT), examController.getMyResult);
 
+router.get('/attempts/:attemptId', authenticate, examController.getAttemptDetail);
 router.patch('/attempts/:attemptId/answers', authenticate, authorize(ROLES.STUDENT), examController.autoSaveAnswer);
 router.post('/attempts/:attemptId/tab-switch', authenticate, authorize(ROLES.STUDENT), examController.logTabSwitch);
 router.post('/attempts/:attemptId/submit', authenticate, authorize(ROLES.STUDENT), examController.submit);

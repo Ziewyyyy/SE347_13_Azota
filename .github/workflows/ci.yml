@@ -5,6 +5,7 @@ on:
     branches: [main]
   push:
     branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -25,7 +26,7 @@ jobs:
         env:
           BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
         run: |
-          if [[ "$BASE_SHA" =~ ^0+$ ]]; then
+          if [[ -z "$BASE_SHA" || "$BASE_SHA" =~ ^0+$ ]]; then
             changed_files=$(git ls-files)
           else
             changed_files=$(git diff --name-only "$BASE_SHA" HEAD)
@@ -79,3 +80,71 @@ jobs:
         run: npm run lint
       - name: Build
         run: npm run build
+
+  business-tests:
+    name: Backend business tests
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: azota_test
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: azota-ci-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d azota_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgresql://postgres:azota-ci-only@127.0.0.1:5432/azota_test
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - name: Install dependencies
+        run: npm ci
+      - name: Test API business rules against PostgreSQL
+        run: npm run test:ci
+      - name: Upload business test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-business-test-results
+          path: backend/test-results/*.xml
+          if-no-files-found: warn
+
+  merge-checks:
+    name: Merge checks
+    if: always()
+    needs: [changes, backend, frontend, business-tests]
+    runs-on: ubuntu-latest
+    env:
+      CHANGES_RESULT: ${{ needs.changes.result }}
+      BACKEND_CHANGED: ${{ needs.changes.outputs.backend }}
+      FRONTEND_CHANGED: ${{ needs.changes.outputs.frontend }}
+      BACKEND_RESULT: ${{ needs.backend.result }}
+      FRONTEND_RESULT: ${{ needs.frontend.result }}
+      BUSINESS_RESULT: ${{ needs.business-tests.result }}
+    steps:
+      - name: Require every applicable check to succeed
+        run: |
+          test "$CHANGES_RESULT" = success
+          if [ "$BACKEND_CHANGED" = true ]; then
+            test "$BACKEND_RESULT" = success
+            test "$BUSINESS_RESULT" = success
+          fi
+          if [ "$FRONTEND_CHANGED" = true ]; then
+            test "$FRONTEND_RESULT" = success
+          fi

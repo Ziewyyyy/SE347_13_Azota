@@ -1,0 +1,41 @@
+.student-classes-page { max-width: 1120px; margin: 0 auto; color: #1e293b; }
+.student-classes-heading { display: flex; justify-content: space-between; align-items: start; gap: 20px; margin-bottom: 24px; }
+.student-classes-heading h1 { margin: 0 0 8px; font-size: 28px; color: #0f172a; }
+.student-classes-heading p { margin: 0; color: #64748b; }
+.student-classes-refresh, .student-join-controls button { border: 0; border-radius: 9px; padding: 11px 17px; background: #2563eb; color: white; font: inherit; font-weight: 600; cursor: pointer; }
+.student-classes-refresh { background: #e8f0ff; color: #1d4ed8; }
+.student-classes-refresh:disabled, .student-join-controls button:disabled { opacity: .6; cursor: wait; }
+.student-join-form, .student-classes-list, .student-class-detail-card { background: white; border: 1px solid #e2e8f0; border-radius: 14px; padding: 24px; margin-bottom: 24px; }
+.student-join-form h2, .student-classes-list h2, .student-class-detail-card h2 { margin: 0 0 18px; font-size: 19px; }
+.student-join-form label { display: block; margin-bottom: 8px; font-weight: 600; }
+.student-join-controls { display: flex; gap: 12px; }
+.student-join-controls input { flex: 1; min-width: 0; padding: 11px 13px; border: 1px solid #b9c7d8; border-radius: 9px; font: inherit; }
+.student-join-controls input:focus-visible, .student-classes-page button:focus-visible, .student-classes-page a:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
+.student-classes-error, .student-classes-success { margin: 12px 0 0; font-weight: 600; }
+.student-classes-error { color: #b42318; }
+.student-classes-success { color: #167044; }
+.student-class-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 18px; }
+.student-class-card { display: flex; flex-direction: column; gap: 15px; padding: 20px; border: 1px solid #e2e8f0; border-radius: 12px; }
+.student-class-card-icon { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 10px; background: #eff6ff; color: #2563eb; }
+.student-class-card h3 { margin: 4px 0 8px; font-size: 18px; color: #0f172a; }
+.student-class-card p { margin: 0; color: #64748b; }
+.student-classes-page .student-class-code { color: #2563eb; font-size: 13px; font-weight: 700; }
+.student-class-card-meta { display: grid; gap: 7px; color: #475569; font-size: 14px; }
+.student-class-card-meta span:last-child { display: flex; align-items: center; gap: 6px; }
+.student-class-card a, .student-class-back { color: #1d4ed8; font-weight: 600; text-decoration: none; }
+.student-class-card a { margin-top: auto; }
+.student-class-card a:hover, .student-class-back:hover { text-decoration: underline; }
+.student-class-back { display: inline-block; margin-bottom: 20px; }
+.student-class-detail-card dl { margin: 0; }
+.student-class-detail-card dl div { display: grid; grid-template-columns: 180px 1fr; gap: 14px; padding: 13px 0; border-top: 1px solid #eef2f7; }
+.student-class-detail-card dt { color: #64748b; }
+.student-class-detail-card dd { margin: 0; font-weight: 600; }
+.student-class-leave { margin: 0 0 24px; padding: 20px 24px; border: 1px solid #fecaca; border-radius: 12px; background: #fff; }
+.student-class-leave p { margin: 0 0 12px; color: #52637a; }
+.student-class-leave button { border: 0; border-radius: 8px; padding: 10px 16px; background: #b42318; color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+.student-class-leave button:disabled { opacity: .6; cursor: wait; }
+@media (max-width: 620px) {
+  .student-classes-heading, .student-join-controls { flex-direction: column; align-items: stretch; }
+  .student-join-form, .student-classes-list, .student-class-detail-card { padding: 18px; }
+  .student-class-detail-card dl div { grid-template-columns: 1fr; gap: 4px; }
+}

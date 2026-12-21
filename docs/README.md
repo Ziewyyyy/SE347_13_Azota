@@ -48,7 +48,7 @@ Quang Anh điều phối thay đổi `azota-frontend/src/App.jsx` để tránh h
 - Backend kiểm tra quyền theo vai trò **và** quyền với đối tượng cụ thể; FE ẩn nút không thay thế kiểm tra quyền backend.
 - Có trạng thái tải, rỗng, lỗi, thành công ở màn hình; dữ liệu nhạy cảm và đáp án đúng chỉ hiển thị khi được phép.
 - PR nêu rõ yêu cầu SRS liên quan, cách chạy, tài khoản test, các trường hợp thành công/thất bại, ảnh màn hình nếu sửa FE, và giới hạn còn lại.
-- FE chạy `npm run lint` và `npm run build` sau `npm ci`. BE chạy kiểm tra cú pháp hiện có **và** kiểm thử thực tế API với PostgreSQL. CI hiện chỉ kiểm tra cú pháp backend và lint/build frontend; CI xanh chưa chứng minh nghiệp vụ đúng.
+- FE chạy `npm run lint` và `npm run build` sau `npm ci`. BE chạy kiểm tra cú pháp **và** toàn bộ [test nghiệp vụ API với PostgreSQL](business-tests.md). CI có check tổng hợp `Merge checks` để cấu hình điều kiện merge. CI xanh xác nhận các ca đã viết pass, chưa chứng minh toàn bộ SRS đã hoàn thành.
 - Người khác trong nhóm chạy lại được luồng từ README và dữ liệu test, không dựa vào dữ liệu chỉ tồn tại trên máy người làm.
 
 ## Làm việc với AI

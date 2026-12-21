@@ -49,6 +49,7 @@
   font-size: 29px;
   color: #0f172a;
   margin: 0;
+  overflow-wrap: anywhere;
 }
 
 .student-stat-icon {

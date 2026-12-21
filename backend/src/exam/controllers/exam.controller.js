@@ -83,7 +83,6 @@ class ExamController {
         }
     }
 
-    // 6. Bắt đầu làm bài thi
     async startAttempt(req, res, next) {
         try {
             const { id } = req.params;
@@ -117,7 +116,7 @@ class ExamController {
     async logTabSwitch(req, res, next) {
         try {
             const { attemptId } = req.params;
-            const result = await examService.logTabSwitch(attemptId);
+            const result = await examService.logTabSwitch(attemptId, req.user);
 
             res.status(200).json({
                 success: true,
@@ -172,10 +171,25 @@ class ExamController {
         }
     }
 
+    async getAttemptDetail(req, res, next) {
+        try {
+            const { attemptId } = req.params;
+            const detail = await examService.getAttemptDetail(attemptId, req.user);
+
+            res.status(200).json({
+                success: true,
+                data: detail
+            });
+        } catch (err) {
+            next(err);
+        }
+    }
+
     async getMyResult(req, res, next) {
         try {
             const { id } = req.params;
-            const result = await examService.getMyExamResult(id, req.user);
+            const { attemptId } = req.query;
+            const result = await examService.getMyExamResult(id, req.user, { attemptId });
 
             res.status(200).json({
                 success: true,
