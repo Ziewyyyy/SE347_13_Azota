@@ -4,7 +4,13 @@ const adminController = require('../controllers/admin.controller');
 const { authenticate, authorize } = require('../../middlewares/auth.middleware');
 const ROLES = require('../../constants/roles');
 
-router.get('/users', authenticate, authorize(ROLES.ADMIN), adminController.getAllUsers);
-router.patch('/users/:userId/status', authenticate, authorize(ROLES.ADMIN), adminController.updateUserStatus);
+router.use(authenticate, authorize(ROLES.ADMIN));
+router.get('/dashboard', adminController.getDashboard);
+router.get('/audit-logs', adminController.listAuditLogs);
+router.get('/users', adminController.getAllUsers);
+router.post('/users', adminController.createUser);
+router.get('/users/:userId', adminController.getUser);
+router.patch('/users/:userId', adminController.updateUser);
+router.patch('/users/:userId/status', adminController.updateUserStatus);
 
 module.exports = router;

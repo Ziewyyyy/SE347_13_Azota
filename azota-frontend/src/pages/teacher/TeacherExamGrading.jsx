@@ -158,8 +158,8 @@ export default function TeacherExamGrading() {
       </div>
 
       <StateMessage {...classesState} onRetry={reloadClasses} />
-      {classId && <StateMessage {...examsState} onRetry={reloadExams} empty="Lớp này chưa có bài thi." />}
-      {examId && <StateMessage {...attemptsState} onRetry={reloadAttempts} empty="Chưa có sinh viên tham gia bài thi này." />}
+      {classId && <StateMessage {...examsState} onRetry={reloadExams} empty={!exams.length && "Lớp này chưa có bài thi."} />}
+      {examId && <StateMessage {...attemptsState} onRetry={reloadAttempts} empty={!attempts.length && "Chưa có sinh viên tham gia bài thi này."} />}
 
       {examId && !attemptsState.loading && !attemptsState.error && (
         <>
@@ -195,7 +195,7 @@ export default function TeacherExamGrading() {
                       <td>{formatDate(attempt.submittedAt)}</td>
                       <td><span className={`teg-badge teg-${String(attempt.status || '').toLowerCase()}`}>{statusLabels[attempt.status] || attempt.status || 'Không rõ'}</span></td>
                       <td>{attempt.score === null || attempt.score === undefined ? '—' : attempt.score}</td>
-                      <td><button type="button" className="teg-view" onClick={() => setSelectedAttempt(attempt)}>Xem lượt thi</button></td>
+                      <td><button type="button" className="teg-view" disabled={attempt.status === 'IN_PROGRESS'} onClick={() => setSelectedAttempt(attempt)}>Xem lượt thi</button></td>
                     </tr>
                   ))}
                   {filteredAttempts.length === 0 && (
@@ -217,18 +217,55 @@ export default function TeacherExamGrading() {
               <span>{selectedAttempt.studentCode || 'Chưa có MSSV'} · {selectedAttempt.email || 'Không có email'}</span>
               <span>Bắt đầu: {formatDate(selectedAttempt.startedAt)}</span>
               <span>Nộp bài: {formatDate(selectedAttempt.submittedAt)}</span>
-              <span>Trạng thái: {statusLabels[selectedAttempt.status] || selectedAttempt.status}</span>
-              <span>Điểm hiện tại: {selectedAttempt.score ?? 'Chưa có điểm'}</span>
             </div>
-            <div className="teg-api-blocker" role="status">
-              <strong>Chưa thể hiển thị câu trả lời để chấm tự luận</strong>
-              <p>API <code>GET /exams/:id/attempts</code> hiện chỉ trả về thông tin lượt thi và sinh viên; Backend chưa trả về nội dung câu trả lời trong <code>student_answers</code> và điểm tối đa từng câu. Vì vậy giao diện chưa gửi lệnh chấm điểm để tránh chấm nhầm câu hoặc nhập điểm vượt giới hạn.</p>
-              <p>Cần Backend bổ sung dữ liệu câu trả lời tự luận theo từng lượt thi. Sau khi có response thực tế, có thể hoàn thiện form chấm và gọi API <code>POST /exams/attempts/:attemptId/grade-essay</code>.</p>
-            </div>
+            <AttemptAnswers key={selectedAttempt.attemptId} attemptId={selectedAttempt.attemptId} onGraded={reloadAttempts} />
             <footer><button type="button" className="teg-refresh" onClick={() => setSelectedAttempt(null)}>Đóng</button></footer>
           </section>
         </div>
       )}
     </section>
   );
+}
+
+function AttemptAnswers({ attemptId, onGraded }) {
+  const [state, reload] = useRemote(() => teacherApi.getAttemptDetail(attemptId), [attemptId]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const detail = state.data;
+  async function save(event, question) {
+    event.preventDefault();
+    if (busy) return;
+    const raw = new FormData(event.currentTarget).get('score');
+    const score = Number(raw);
+    if (raw === '' || !Number.isFinite(score) || score < 0 || score > Number(question.score)) {
+      setError('Điểm không hợp lệ.'); return;
+    }
+    setBusy(true); setError(''); setNotice('');
+    try {
+      await teacherApi.gradeEssay(attemptId, { questionId: question.questionId, score });
+      setNotice('Đã lưu điểm.'); reload(); onGraded();
+    } catch (err) { setError(teacherApi.serviceError(err)); }
+    finally { setBusy(false); }
+  }
+  return <div>
+    <StateMessage {...state} onRetry={reload} />
+    {error && <p role="alert" className="teg-error">{error}</p>}
+    {notice && <p role="status">{notice}</p>}
+    {!state.loading && !state.error && detail && <>
+      <h3>Tổng điểm: {detail.score ?? '—'} / {detail.totalScore}</h3>
+      <p>Trạng thái: {statusLabels[detail.status] || detail.status}</p>
+      {detail.questions.map((q, i) => <article className="teg-question" key={q.questionId}>
+        <h3>Câu {i + 1}: {q.content}</h3>
+        <p>Điểm: {q.earnedScore ?? 'Chưa chấm'} / {q.score}</p>
+        {q.type === 'ESSAY' ? <>
+          <p className="teg-answer">{q.essayAnswer || 'Không có câu trả lời.'}</p>
+          {['SUBMITTED', 'AUTO_SUBMITTED', 'GRADED'].includes(detail.status) && <form onSubmit={e => save(e, q)}>
+            <label>Điểm tự luận <input key={String(q.earnedScore)} name="score" type="number" min="0" max={q.score} step="0.01" required defaultValue={q.earnedScore ?? ''} disabled={busy} /></label>
+            <button className="teg-view" disabled={busy} type="submit">Lưu điểm</button>
+          </form>}
+        </> : <ul>{(q.options || []).map(option => <li key={option.optionId}>{option.content}{(q.selectedOptions || []).includes(option.optionId) ? ' (Đã chọn)' : ''}{option.isCorrect ? ' ✓ Đáp án đúng' : ''}</li>)}</ul>}
+      </article>)}
+    </>}
+  </div>;
 }

@@ -8,6 +8,7 @@ import {
   Clock3,
   GraduationCap,
 } from "lucide-react";
+import { Link } from "react-router-dom";
 import { useAuth } from "../../context/useAuth";
 import { getStudentDashboard } from "../../services/studentService";
 import "../../styles/StudentDashboard.css";
@@ -78,7 +79,7 @@ export default function StudentDashboard() {
     },
     {
       title: "Điểm gần đây",
-      value: "Chưa hỗ trợ",
+      value: data.recentResults.length ? `${data.recentResults[0].score}/${data.recentResults[0].totalScore}` : "—",
       icon: Award,
       color: "green",
     },
@@ -186,7 +187,12 @@ export default function StudentDashboard() {
           <div className="student-panel-header">
             <h2><Award size={21} /> Kết quả gần đây</h2>
           </div>
-          <p>Chưa hỗ trợ tổng hợp kết quả trên dashboard.</p>
+          {data.resultsError && <p role="alert">Một số kết quả chưa tải được.</p>}
+          {!data.recentResults.length && !data.resultsError && <p>Chưa có kết quả đã công bố và chấm xong.</p>}
+          {data.recentResults.map(result => <div className="student-list-item" key={result.examId}>
+            <div><h3><Link to={`/student/results/${encodeURIComponent(result.examId)}`}>{result.title}</Link></h3><p>{result.className}</p><small>{formatDate(result.submittedAt)}</small></div>
+            <strong>{result.score}/{result.totalScore}</strong>
+          </div>)}
         </section>
       </div>
     </div>

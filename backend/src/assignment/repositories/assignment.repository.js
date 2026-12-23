@@ -1,46 +1,24 @@
 const db = require('../../config/database');
 
 class AssignmentRepository {
-    async create({ classId, teacherId, title, description, fileUrl, fileName, startTime, deadline, maxScore, allowLate }) {
-        const client = await db.pool.connect();
-        try {
-            await client.query('BEGIN');
-
-            const res = await client.query(
-                `INSERT INTO assignments 
-                 ("classId", "teacherId", "title", "description", "startTime", "deadline", "maxScore", "allowLateSubmission")
-                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-                 RETURNING *, "allowLateSubmission" AS "allowLate"`,
-                [
-                    classId,
-                    teacherId,
-                    title.trim(),
-                    description ? description.trim() : null,
-                    startTime || new Date(),
-                    deadline,
-                    maxScore || 10.0,
-                    allowLate !== undefined ? allowLate : false
-                ]
+    async create(data, client) {
+        const { classId, teacherId, title, description, fileUrl, fileName, startTime, deadline,
+            maxScore, allowLate, allowResubmission } = data;
+        const { rows: [assignment] } = await client.query(
+            `INSERT INTO assignments
+             ("classId", "teacherId", "title", "description", "startTime", "deadline", "maxScore", "allowLateSubmission", "allowResubmission")
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+             RETURNING *, "allowLateSubmission" AS "allowLate"`,
+            [classId, teacherId, title, description || null, startTime, deadline, maxScore, allowLate, allowResubmission]
+        );
+        if (fileUrl) {
+            await client.query(
+                'INSERT INTO assignment_attachments ("assignmentId", "fileName", "fileUrl") VALUES ($1, $2, $3)',
+                [assignment.assignmentId, fileName, fileUrl]
             );
-            const assignment = res.rows[0];
-
-            if (fileUrl) {
-                await client.query(
-                    `INSERT INTO assignment_attachments ("assignmentId", "fileName", "fileUrl")
-                     VALUES ($1, $2, $3)`,
-                    [assignment.assignmentId, fileName || null, fileUrl]
-                );
-                assignment.fileUrl = fileUrl;
-            }
-
-            await client.query('COMMIT');
-            return assignment;
-        } catch (error) {
-            await client.query('ROLLBACK');
-            throw error;
-        } finally {
-            client.release();
+            assignment.fileUrl = fileUrl;
         }
+        return assignment;
     }
 
     async findByClassId(classId, { studentId } = {}) {
@@ -48,7 +26,7 @@ class AssignmentRepository {
             const res = await db.query(
                 `SELECT a.*, a."allowLateSubmission" AS "allowLate",
                         (SELECT aa."fileUrl" FROM assignment_attachments aa WHERE aa."assignmentId" = a."assignmentId" ORDER BY aa."createdAt" DESC LIMIT 1) AS "fileUrl",
-                        s."submissionId", s."submittedAt", s."status" AS "submissionStatus", 
+                        s."submissionId", s."submittedAt", COALESCE(s."status", 'NOT_SUBMITTED') AS "submissionStatus",
                         s."score", s."feedback",
                         (SELECT sf."fileUrl" FROM assignment_submission_files sf WHERE sf."submissionId" = s."submissionId" ORDER BY sf."createdAt" DESC LIMIT 1) AS "submittedFileUrl"
                  FROM assignments a
@@ -76,8 +54,8 @@ class AssignmentRepository {
         }
     }
 
-    async findById(assignmentId) {
-        const res = await db.query(
+    async findById(assignmentId, client = db) {
+        const res = await client.query(
             `SELECT a.*, a."allowLateSubmission" AS "allowLate",
                     c."className", c."classCode", u."fullName" AS "teacherName",
                     (SELECT aa."fileUrl" FROM assignment_attachments aa WHERE aa."assignmentId" = a."assignmentId" ORDER BY aa."createdAt" DESC LIMIT 1) AS "fileUrl"
@@ -91,81 +69,49 @@ class AssignmentRepository {
         return res.rows[0];
     }
 
-    async update(assignmentId, data) {
-        const client = await db.pool.connect();
-        try {
-            await client.query('BEGIN');
-
-            const fields = [];
-            const values = [];
-            let index = 1;
-
-            if (data.title !== undefined) {
-                fields.push(`"title" = $${index++}`);
-                values.push(data.title.trim());
-            }
-            if (data.description !== undefined) {
-                fields.push(`"description" = $${index++}`);
-                values.push(data.description ? data.description.trim() : null);
-            }
-            if (data.startTime !== undefined) {
-                fields.push(`"startTime" = $${index++}`);
-                values.push(data.startTime);
-            }
-            if (data.deadline !== undefined) {
-                fields.push(`"deadline" = $${index++}`);
-                values.push(data.deadline);
-            }
-            if (data.maxScore !== undefined) {
-                fields.push(`"maxScore" = $${index++}`);
-                values.push(data.maxScore);
-            }
-            if (data.allowLate !== undefined) {
-                fields.push(`"allowLateSubmission" = $${index++}`);
-                values.push(data.allowLate);
-            }
-            if (data.status !== undefined) {
-                fields.push(`"status" = $${index++}`);
-                values.push(data.status);
-            }
-
-            fields.push(`"updatedAt" = CURRENT_TIMESTAMP`);
-            values.push(assignmentId);
-
-            const res = await client.query(
-                `UPDATE assignments SET ${fields.join(', ')} WHERE "assignmentId" = $${index} RETURNING *, "allowLateSubmission" AS "allowLate"`,
-                values
-            );
-            const updated = res.rows[0];
-
-            if (data.fileUrl) {
-                await client.query(
-                    `INSERT INTO assignment_attachments ("assignmentId", "fileUrl") VALUES ($1, $2)`,
-                    [assignmentId, data.fileUrl]
-                );
-                updated.fileUrl = data.fileUrl;
-            }
-
-            await client.query('COMMIT');
-            return updated;
-        } catch (error) {
-            await client.query('ROLLBACK');
-            throw error;
-        } finally {
-            client.release();
+    async update(assignmentId, data, client) {
+        const fields = [];
+        const values = [];
+        const updates = {
+            title: data.title,
+            description: data.description === '' ? null : data.description,
+            startTime: data.startTime,
+            deadline: data.deadline,
+            maxScore: data.maxScore,
+            allowLateSubmission: data.allowLate,
+            allowResubmission: data.allowResubmission
+        };
+        for (const [column, value] of Object.entries(updates)) {
+            if (value === undefined) continue;
+            values.push(value);
+            fields.push(`"${column}" = $${values.length}`);
         }
+        fields.push('"updatedAt" = CURRENT_TIMESTAMP');
+        values.push(assignmentId);
+        await client.query(
+            `UPDATE assignments SET ${fields.join(', ')} WHERE "assignmentId" = $${values.length}`,
+            values
+        );
+
+        if (data.fileUrl) {
+            await client.query(
+                'INSERT INTO assignment_attachments ("assignmentId", "fileUrl", "fileName") VALUES ($1, $2, $3)',
+                [assignmentId, data.fileUrl, data.fileName]
+            );
+        }
+        return this.findById(assignmentId, client);
     }
 
-    async softDelete(assignmentId) {
-        const res = await db.query(
+    async softDelete(assignmentId, client) {
+        const res = await client.query(
             `UPDATE assignments SET "status" = 'INACTIVE', "updatedAt" = CURRENT_TIMESTAMP WHERE "assignmentId" = $1 RETURNING *`,
             [assignmentId]
         );
         return res.rows[0];
     }
 
-    async findSubmission(assignmentId, studentId) {
-        const res = await db.query(
+    async findSubmission(assignmentId, studentId, client = db) {
+        const res = await client.query(
             `SELECT s.*, u."fullName", st."studentCode",
                     (SELECT sf."fileUrl" FROM assignment_submission_files sf WHERE sf."submissionId" = s."submissionId" ORDER BY sf."createdAt" DESC LIMIT 1) AS "fileUrl"
              FROM assignment_submissions s
@@ -177,53 +123,35 @@ class AssignmentRepository {
         return res.rows[0];
     }
 
-    async findSubmissionById(submissionId) {
+    async findSubmissionAssignmentId(submissionId) {
         const res = await db.query(
-            `SELECT s.*, a."classId", a."teacherId", a."maxScore", a."title" AS "assignmentTitle",
-                    u."fullName" AS "studentName", st."studentCode",
-                    (SELECT sf."fileUrl" FROM assignment_submission_files sf WHERE sf."submissionId" = s."submissionId" ORDER BY sf."createdAt" DESC LIMIT 1) AS "fileUrl"
-             FROM assignment_submissions s
-             INNER JOIN assignments a ON s."assignmentId" = a."assignmentId"
-             INNER JOIN students st ON s."studentId" = st."studentId"
-             INNER JOIN users u ON st."userId" = u."userId"
-             WHERE s."submissionId" = $1`,
+            'SELECT "assignmentId" FROM assignment_submissions WHERE "submissionId" = $1',
             [submissionId]
+        );
+        return res.rows[0]?.assignmentId;
+    }
+
+    async upsertSubmission({ assignmentId, studentId, content, status, mayReplace, submittedAt }, client) {
+        const res = await client.query(
+            `INSERT INTO assignment_submissions ("assignmentId", "studentId", "content", "status", "submittedAt")
+             VALUES ($1, $2, $3, $4, $5)
+             ON CONFLICT ("assignmentId", "studentId") DO UPDATE
+             SET "content" = EXCLUDED."content",
+                 "status" = EXCLUDED."status",
+                 "submittedAt" = EXCLUDED."submittedAt",
+                 "score" = NULL, "feedback" = NULL, "gradedAt" = NULL, "gradedBy" = NULL
+             WHERE $6::boolean
+             RETURNING *`,
+            [assignmentId, studentId, content || null, status, submittedAt, mayReplace]
         );
         return res.rows[0];
     }
 
-    async upsertSubmission({ assignmentId, studentId, content, fileUrl, fileName, status }) {
-        const client = await db.pool.connect();
-        try {
-            await client.query('BEGIN');
-            const res = await client.query(
-                `INSERT INTO assignment_submissions ("assignmentId", "studentId", "content", "status", "submittedAt")
-                 VALUES ($1, $2, $3, $4, CURRENT_TIMESTAMP)
-                 ON CONFLICT ("assignmentId", "studentId") DO UPDATE 
-                 SET "content" = EXCLUDED."content",
-                     "status" = EXCLUDED."status",
-                     "submittedAt" = CURRENT_TIMESTAMP
-                 RETURNING *`,
-                [assignmentId, studentId, content || null, status]
-            );
-            const submission = res.rows[0];
-            if (fileUrl) {
-                await client.query(
-                    `INSERT INTO assignment_submission_files ("submissionId", "fileName", "fileUrl")
-                     VALUES ($1, $2, $3)`,
-                    [submission.submissionId, fileName || null, fileUrl]
-                );
-                submission.fileUrl = fileUrl;
-            }
-
-            await client.query('COMMIT');
-            return submission;
-        } catch (error) {
-            await client.query('ROLLBACK');
-            throw error;
-        } finally {
-            client.release();
-        }
+    async addSubmissionFile(submissionId, fileUrl, fileName, client) {
+        await client.query(
+            'INSERT INTO assignment_submission_files ("submissionId", "fileName", "fileUrl") VALUES ($1, $2, $3)',
+            [submissionId, fileName || null, fileUrl]
+        );
     }
 
     async getSubmissionsByAssignmentId(assignmentId) {
@@ -242,8 +170,8 @@ class AssignmentRepository {
         return res.rows;
     }
 
-    async gradeSubmission(submissionId, { score, feedback, gradedBy = null }) {
-        const res = await db.query(
+    async gradeSubmission(submissionId, { score, feedback, gradedBy = null }, client) {
+        const res = await client.query(
             `UPDATE assignment_submissions
              SET "score" = $1, "feedback" = $2, "status" = 'GRADED', "gradedAt" = CURRENT_TIMESTAMP, "gradedBy" = $3
              WHERE "submissionId" = $4
@@ -251,6 +179,24 @@ class AssignmentRepository {
             [score, feedback || null, gradedBy, submissionId]
         );
         return res.rows[0];
+    }
+
+    async lockAssignment(assignmentId, client, exclusive) {
+        const { rows: [assignment] } = await client.query(
+            `SELECT a.*, c."teacherId" AS "classTeacherId", a."allowLateSubmission" AS "allowLate"
+             FROM assignments a JOIN classes c ON c."classId" = a."classId"
+             WHERE a."assignmentId" = $1 FOR ${exclusive ? 'UPDATE' : 'SHARE'} OF a FOR SHARE OF c`,
+            [assignmentId]
+        );
+        return assignment;
+    }
+
+    async hasGradeAbove(assignmentId, maxScore, client) {
+        const res = await client.query(
+            'SELECT 1 FROM assignment_submissions WHERE "assignmentId" = $1 AND "score" > $2 LIMIT 1',
+            [assignmentId, maxScore]
+        );
+        return res.rowCount > 0;
     }
 
     async findTeacherByUserId(userId) {

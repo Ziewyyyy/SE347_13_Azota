@@ -47,6 +47,11 @@ export async function publishExam(examId) {
 export async function listExamAttempts(examId) {
   return payload(await api.get(`/exams/${enc(examId)}/attempts`)) || [];
 }
+export async function getAttemptDetail(attemptId) {
+  const data = payload(await api.get(`/exams/attempts/${enc(attemptId)}`));
+  if (!data?.attemptId || !Array.isArray(data.questions)) throw new Error('Dữ liệu lượt thi không hợp lệ.');
+  return data;
+}
 export async function gradeEssay(attemptId, body) {
   return api.post(`/exams/attempts/${enc(attemptId)}/grade-essay`, body).then((r) => r.data);
 }
@@ -66,6 +71,7 @@ const teacherQuestionExamService = {
   addExamQuestions,
   publishExam,
   listExamAttempts,
+  getAttemptDetail,
   gradeEssay,
 };
 

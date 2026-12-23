@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Bell, Check, CheckCheck, RefreshCw } from 'lucide-react';
+import { useAuth } from '../../context/useAuth';
+import { listTeacherClasses } from '../../services/teacherQuestionExamService';
 import * as insights from '../../services/teacherInsightsService';
 import '../../styles/TeacherInsights.css';
 
@@ -78,6 +80,7 @@ export default function TeacherNotifications() {
         <button className="ti-refresh" type="button" onClick={reload} disabled={loading}><RefreshCw size={16} /> Làm mới</button>
       </header>
 
+      <ClassAnnouncement />
       <section className="ti-panel ti-notification-panel">
         <div className="ti-notification-toolbar">
           <div className="ti-notification-summary"><span className="ti-bell-icon"><Bell size={21} /></span><div><strong>{data.unreadCount} chưa đọc</strong><small>{data.total} thông báo gần đây</small></div></div>
@@ -100,7 +103,48 @@ export default function TeacherNotifications() {
           ))}
         </div>
       </section>
-      <p className="ti-footnote">Hiện Backend hỗ trợ xem thông báo và cập nhật trạng thái đã đọc. Chức năng giảng viên tạo/gửi thông báo cho lớp chưa có API công khai nên chưa hiển thị form gửi để tránh tạo thao tác không hoạt động.</p>
+
     </main>
   );
+}
+
+function ClassAnnouncement() {
+  const { user } = useAuth();
+  const [classes, setClasses] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  useEffect(() => {
+    let active = true;
+    listTeacherClasses(user).then(rows => { if (active) setClasses(rows); })
+      .catch(err => { if (active) setError(insights.errorText(err)); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [user]);
+  async function send(event) {
+    event.preventDefault();
+    if (busy) return;
+    const form = event.currentTarget;
+    const fields = new FormData(form);
+    const title = fields.get('title').trim(), message = fields.get('message').trim();
+    setError(''); setNotice('');
+    if (!title || !message) { setError('Vui lòng nhập tiêu đề và nội dung.'); return; }
+    setBusy(true);
+    try {
+      const result = await insights.sendClassNotification(fields.get('classId'), { title, message });
+      setNotice(`Đã gửi thông báo đến ${result.recipientCount} sinh viên.`); form.reset();
+    } catch (err) { setError(insights.errorText(err)); }
+    finally { setBusy(false); }
+  }
+  return <section className="ti-panel"><h2>Gửi thông báo cho lớp</h2>
+    {error && <p role="alert" className="ti-alert">{error}</p>}
+    {notice && <p role="status">{notice}</p>}
+    <form className="ti-announcement" onSubmit={send}>
+      <label>Lớp học<select name="classId" required disabled={loading || busy}><option value="">{loading ? 'Đang tải…' : 'Chọn lớp'}</option>{classes.map(c => <option key={c.classId} value={c.classId}>{c.classCode} · {c.className}</option>)}</select></label>
+      <label>Tiêu đề<input name="title" required maxLength={255} disabled={busy} /></label>
+      <label>Nội dung<textarea name="message" required maxLength={5000} rows={4} disabled={busy} /></label>
+      <button className="ti-refresh" type="submit" disabled={busy || loading || !classes.length}>{busy ? 'Đang gửi…' : 'Gửi thông báo'}</button>
+    </form>
+  </section>;
 }

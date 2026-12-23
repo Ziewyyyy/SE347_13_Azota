@@ -1,4 +1,5 @@
 const subjectRepo = require('../repositories/subject.repository');
+const { httpError } = require('../../utils/http-error');
 
 class SubjectService {
     async getAllSubjects(query, currentUser) {
@@ -23,19 +24,14 @@ class SubjectService {
     }
 
     async createSubject({ subjectCode, subjectName, credits, description }) {
-        const existing = await subjectRepo.findByCode(subjectCode);
-        if (existing) {
-            const error = new Error(`Mã môn học '${subjectCode}' đã tồn tại`);
-            error.statusCode = 409;
+        try {
+            return await subjectRepo.create({ subjectCode, subjectName, credits, description });
+        } catch (error) {
+            if (error.constraint === 'subjects_subjectCode_key') {
+                throw httpError(409, `Mã môn học '${subjectCode}' đã tồn tại`);
+            }
             throw error;
         }
-
-        return await subjectRepo.create({
-            subjectCode,
-            subjectName,
-            credits,
-            description
-        });
     }
 
     async updateSubject(subjectId, updateData) {
@@ -45,24 +41,11 @@ class SubjectService {
 
     async deleteOrDeactivateSubject(subjectId) {
         const subject = await this.getSubjectById(subjectId);
-        const realId = subject.subjectId;
-
-        const classCount = await subjectRepo.countClassesBySubject(realId);
-        const questionCount = await subjectRepo.countQuestionsBySubject(realId);
-
-        // SRS FR-SUBJECT-03: Nếu đã có lớp hoặc câu hỏi -> Chuyển sang INACTIVE để bảo toàn lịch sử
-        if (classCount > 0 || questionCount > 0) {
-            await subjectRepo.update(realId, { status: 'INACTIVE' });
-            return {
-                message: 'Môn học đã phát sinh lớp học hoặc câu hỏi nên được chuyển sang trạng thái VÔ HIỆU HÓA (INACTIVE) để bảo toàn dữ liệu lịch sử.',
-                deactivated: true
-            };
-        }
-
-        await subjectRepo.delete(realId);
+        await subjectRepo.update(subject.subjectId, { status: 'INACTIVE' });
         return {
-            message: 'Đã xóa môn học thành công',
-            deleted: true
+            message: 'Đã vô hiệu hóa môn học',
+            status: 'INACTIVE',
+            deactivated: true
         };
     }
 }
