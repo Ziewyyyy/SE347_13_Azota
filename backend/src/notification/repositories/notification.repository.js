@@ -67,7 +67,7 @@ class NotificationRepository {
     async markAsRead(notificationId, userId) {
         const res = await db.query(
             `UPDATE notification_recipients
-             SET "isRead" = TRUE, "readAt" = CURRENT_TIMESTAMP
+             SET "isRead" = TRUE, "readAt" = COALESCE("readAt", CURRENT_TIMESTAMP)
              WHERE "notificationId" = $1 AND "userId" = $2
              RETURNING *`,
             [notificationId, userId]

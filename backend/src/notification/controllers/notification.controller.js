@@ -1,6 +1,21 @@
 const notifService = require('../services/notification.service');
+const { z } = require('zod');
+
+const announcementSchema = z.strictObject({
+    title: z.string().trim().min(1).max(255),
+    message: z.string().trim().min(1).max(5000)
+});
 
 class NotificationController {
+    async notifyClass(req, res, next) {
+        try {
+            const body = announcementSchema.parse(req.body);
+            const data = await notifService.notifyClass({ ...body, classId: req.params.classId }, req.user);
+            res.status(201).json({ success: true, data });
+        } catch (error) {
+            next(error);
+        }
+    }
     async getMyNotifications(req, res, next) {
         try {
             const result = await notifService.getMyNotifications(req.user);

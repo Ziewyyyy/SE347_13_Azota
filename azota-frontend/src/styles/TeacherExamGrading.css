@@ -373,3 +373,7 @@
         font-size: 21px
     }
 }
+.teg-question { padding: 16px 0; border-top: 1px solid #e2e8f0; overflow-wrap: anywhere; }
+.teg-answer { white-space: pre-wrap; background: #f1f5f9; padding: 12px; border-radius: 8px; }
+.teg-question form { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.teg-question input { width: 100px; padding: 8px; border: 1px solid #cbd5e1; border-radius: 6px; }

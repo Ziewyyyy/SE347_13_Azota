@@ -313,7 +313,8 @@ class ExamService {
                 error.statusCode = 404;
                 throw error;
             }
-            return await examRepo.findByClassId(classRoom.classId, { studentId: student.studentId });
+            const exams = await examRepo.findByClassId(classRoom.classId, { studentId: student.studentId });
+            return exams.map(exam => ({ ...exam, myHighestScore: this._canViewExamResult(exam) ? exam.myHighestScore : null }));
         }
 
         return await examRepo.findByClassId(classRoom.classId);
@@ -582,12 +583,7 @@ class ExamService {
             throw error;
         }
 
-        const answer = (await examRepo.getStudentAnswers(attemptId)).find(a => a.questionId === questionId);
-        if (!answer) {
-            await examRepo.saveStudentAnswer({ attemptId, questionId });
-        }
-        await examRepo.gradeEssayAnswer(attemptId, questionId, numericScore);
-        const newTotalScore = await examRepo.recalculateAttemptTotalScore(attemptId);
+        const newTotalScore = await examRepo.gradeEssayAndRecalculate(attemptId, questionId, numericScore);
 
         return {
             attemptId,

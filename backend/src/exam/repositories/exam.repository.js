@@ -400,35 +400,28 @@ class ExamRepository {
         return res.rows[0];
     }
 
-    async gradeEssayAnswer(attemptId, questionId, score) {
-        const res = await db.query(
-            `UPDATE student_answers 
-             SET "score" = $1, "updatedAt" = CURRENT_TIMESTAMP
-             WHERE "attemptId" = $2 AND "questionId" = $3
-             RETURNING *`,
-            [score, attemptId, questionId]
-        );
-        return res.rows[0];
-    }
-
-    async recalculateAttemptTotalScore(attemptId) {
-        const res = await db.query(
-            `SELECT LEAST(COALESCE(SUM(sa."score"), 0), e."totalScore")::numeric(5, 2) AS "total"
-             FROM exam_attempts ea
-             JOIN exams e ON e."examId" = ea."examId"
-             LEFT JOIN student_answers sa ON sa."attemptId" = ea."attemptId"
-             WHERE ea."attemptId" = $1 GROUP BY e."totalScore"`,
-            [attemptId]
-        );
-        const total = res.rows[0].total;
-        const pending = await db.query(`SELECT 1 FROM exam_questions eq
-            JOIN questions q ON q."questionId" = eq."questionId"
-            JOIN exam_attempts ea ON ea."examId" = eq."examId"
-            LEFT JOIN student_answers sa ON sa."attemptId" = ea."attemptId" AND sa."questionId" = q."questionId"
-            WHERE ea."attemptId" = $1 AND q."type" = 'ESSAY' AND sa."score" IS NULL LIMIT 1`, [attemptId]);
-        await db.query(`UPDATE exam_attempts SET "score" = $1, "status" = $2 WHERE "attemptId" = $3`,
-            [total, pending.rowCount ? 'SUBMITTED' : 'GRADED', attemptId]);
-        return total;
+    async gradeEssayAndRecalculate(attemptId, questionId, score) {
+        return db.transaction(async client => {
+            // Serialize grading of different questions in the same attempt.
+            await client.query('SELECT 1 FROM exam_attempts WHERE "attemptId" = $1 FOR UPDATE', [attemptId]);
+            await client.query(`INSERT INTO student_answers ("attemptId", "questionId", "score")
+                VALUES ($1, $2, $3) ON CONFLICT ("attemptId", "questionId") DO UPDATE
+                SET "score" = EXCLUDED."score", "updatedAt" = CURRENT_TIMESTAMP`, [attemptId, questionId, score]);
+            const res = await client.query(
+                `SELECT LEAST(COALESCE(SUM(sa."score"), 0), e."totalScore")::numeric(5, 2) AS "total"
+                 FROM exam_attempts ea JOIN exams e ON e."examId" = ea."examId"
+                 LEFT JOIN student_answers sa ON sa."attemptId" = ea."attemptId"
+                 WHERE ea."attemptId" = $1 GROUP BY e."totalScore"`, [attemptId]);
+            const total = res.rows[0].total;
+            const pending = await client.query(`SELECT 1 FROM exam_questions eq
+                JOIN questions q ON q."questionId" = eq."questionId"
+                JOIN exam_attempts ea ON ea."examId" = eq."examId"
+                LEFT JOIN student_answers sa ON sa."attemptId" = ea."attemptId" AND sa."questionId" = q."questionId"
+                WHERE ea."attemptId" = $1 AND q."type" = 'ESSAY' AND sa."score" IS NULL LIMIT 1`, [attemptId]);
+            await client.query(`UPDATE exam_attempts SET "score" = $1, "status" = $2 WHERE "attemptId" = $3`,
+                [total, pending.rowCount ? 'SUBMITTED' : 'GRADED', attemptId]);
+            return total;
+        });
     }
     async updateExam(examId, updateFields) {
         const fields = [];

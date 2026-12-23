@@ -51,9 +51,11 @@ class DashboardRepository {
     async getTeacherStatistics(teacherId) {
         const res = await db.query(
             `SELECT COUNT(DISTINCT c."classId")::int AS "totalClasses",
+                    COUNT(DISTINCT cm."studentId")::int AS "totalStudents",
                     COUNT(DISTINCT s."submissionId")::int AS "totalUnCheckedSubmissions",
                     COUNT(DISTINCT e."examId")::int AS "totalExams"
              FROM classes c
+             LEFT JOIN class_members cm ON cm."classId" = c."classId" AND cm."status" = 'ACTIVE'
              LEFT JOIN assignments a ON c."classId" = a."classId"
              LEFT JOIN assignment_submissions s ON a."assignmentId" = s."assignmentId" AND s."status" IN ('SUBMITTED', 'LATE')
              LEFT JOIN exams e ON c."classId" = e."classId"

@@ -115,13 +115,15 @@ class AuthService {
         }
 
         const passwordHash = await hashPassword(password);
-        const user = await userRepo.registerUserWithProfile({
-            email,
-            passwordHash,
-            fullName,
-            role,
-            code
-        });
+        let user;
+        try {
+            user = await userRepo.registerUserWithProfile({ email, passwordHash, fullName, role, code });
+        } catch (error) {
+            if (error.code !== '23505') throw error;
+            const conflict = new Error('Email hoặc mã hồ sơ đã được sử dụng');
+            conflict.statusCode = 409;
+            throw conflict;
+        }
 
         if (otp) {
             await otpRepo.deleteOtp(email);
@@ -168,15 +170,21 @@ class AuthService {
             throw error;
         }
 
-        const payload = { userId: user.userId, email: user.email, role: user.role };
-        const accessToken = generateAccessToken(payload);
+        const payload = { userId: user.userId, email: user.email, role: user.role, authVersion: user.authVersion };
         const refreshToken = generateRefreshToken(payload);
 
         const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
-        await sessionRepo.createSession({ userId: user.userId, refreshTokenHash: refreshToken, expiresAt });
+        const session = await sessionRepo.createSession({
+            userId: user.userId, refreshTokenHash: refreshToken, expiresAt, authVersion: user.authVersion
+        });
+        if (!session) {
+            const error = new Error('Trạng thái tài khoản đã thay đổi. Vui lòng đăng nhập lại');
+            error.statusCode = 403;
+            throw error;
+        }
 
         return {
-            accessToken,
+            accessToken: generateAccessToken(payload),
             refreshToken,
             user: {
                 userId: user.userId,
@@ -184,6 +192,8 @@ class AuthService {
                 fullName: user.fullName,
                 role: user.role,
                 avatarUrl: user.avatarUrl,
+                studentId: user.studentId,
+                teacherId: user.teacherId,
                 code: user.studentCode || user.teacherCode || null
             }
         };
@@ -203,16 +213,19 @@ class AuthService {
             error.statusCode = 401;
             throw error;
         }
-        const session = await sessionRepo.findValidSession(refreshToken);
-        if (!session) {
+        const user = await sessionRepo.findValidSession(refreshToken);
+        if (!user || user.userId !== payload.userId || (payload.authVersion ?? 0) !== user.authVersion) {
             const error = new Error('Phiên đăng nhập đã bị thu hồi hoặc không tồn tại');
             error.statusCode = 401;
             throw error;
         }
+        if (user.status !== USER_STATUS.ACTIVE) {
+            const error = new Error('Tài khoản không hoạt động');
+            error.statusCode = 403;
+            throw error;
+        }
         const accessToken = generateAccessToken({
-            userId: payload.userId,
-            email: payload.email,
-            role: payload.role
+            userId: user.userId, email: user.email, role: user.role, authVersion: user.authVersion
         });
         return { accessToken };
     }

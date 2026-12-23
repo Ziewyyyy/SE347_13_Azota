@@ -32,3 +32,7 @@ export async function markNotificationAsRead(notificationId) {
 export async function markAllNotificationsAsRead() {
   return unwrap(await api.patch('/notifications/read-all'));
 }
+
+export async function sendClassNotification(classId, body) {
+  return unwrap(await api.post(`/notifications/classes/${encodeURIComponent(classId)}`, body));
+}

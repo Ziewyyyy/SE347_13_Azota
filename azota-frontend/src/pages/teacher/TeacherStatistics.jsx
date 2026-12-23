@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { BarChart3, BookOpen, ClipboardCheck, RefreshCw, School, Trophy } from 'lucide-react';
+import { BarChart3, BookOpen, ClipboardCheck, RefreshCw, School, Trophy, Users } from 'lucide-react';
 import { useAuth } from '../../context/useAuth';
 import * as teacherService from '../../services/teacherService';
 import * as insights from '../../services/teacherInsightsService';
@@ -18,7 +18,7 @@ const RANGES = [
 function StatCard({ title, value, detail, icon: Icon, tone }) {
   return (
     <article className={`ti-stat-card ${tone}`}>
-      <div className="ti-stat-copy"><span>{title}</span><strong>{number(value)}</strong><small>{detail}</small></div>
+      <div className="ti-stat-copy"><span>{title}</span><strong>{value == null ? "—" : number(value)}</strong><small>{detail}</small></div>
       <span className="ti-stat-icon"><Icon size={22} /></span>
     </article>
   );
@@ -120,6 +120,7 @@ export default function TeacherStatistics() {
       {summaryError && <div className="ti-alert" role="alert">Không tải được thống kê tổng quan: {summaryError}</div>}
       <section className="ti-stats-grid" aria-label="Thống kê tổng quan">
         <StatCard title="Lớp phụ trách" value={summary?.totalClasses} detail="Theo dữ liệu Backend" icon={School} tone="blue" />
+        <StatCard title="Sinh viên phụ trách" value={summary?.totalStudents} detail="Thành viên đang học, không đếm trùng" icon={Users} tone="blue" />
         <StatCard title="Bài nộp chờ chấm" value={summary?.totalUnCheckedSubmissions} detail="Trạng thái SUBMITTED / LATE" icon={ClipboardCheck} tone="orange" />
         <StatCard title="Bài thi" value={summary?.totalExams} detail="Trong các lớp phụ trách" icon={BookOpen} tone="purple" />
       </section>
@@ -154,14 +155,14 @@ export default function TeacherStatistics() {
               {RANGES.map((range) => {
                 const value = Number(examStats[range.key] || 0);
                 const width = totalAttempts ? (value / totalAttempts) * 100 : 0;
-                return <div className="ti-bar-row" key={range.key}><span>{range.label}</span><div className="ti-bar-track"><div className="ti-bar-fill" style={{ width: `${width}%` }} /></div><strong>{number(value)}</strong></div>;
+                return <div className="ti-bar-row" key={range.key}><span>{range.label}</span><div className="ti-bar-track"><div className="ti-bar-fill" style={{ width: `${width}%` }} /></div><strong>{value == null ? "—" : number(value)}</strong></div>;
               })}
             </div>
             <p className="ti-footnote">Thống kê lấy từ các lượt thi SUBMITTED, AUTO_SUBMITTED và GRADED theo Backend.</p>
           </>
         )}
       </section>
-      <p className="ti-footnote">Số liệu tổng quan chỉ gồm các trường Backend hiện cung cấp: lớp phụ trách, bài nộp chưa chấm và số bài thi. Không tự suy diễn số sinh viên hoặc số liệu chưa có API.</p>
+      <p className="ti-footnote">Số liệu tổng quan chỉ gồm các trường Backend hiện cung cấp: lớp phụ trách, sinh viên đang học, bài nộp chưa chấm và số bài thi.</p>
     </main>
   );
 }

@@ -472,6 +472,24 @@ describe('ATTEMPT / EXAM-GRADE / RESULT - timed exam lifecycle', () => {
     assert.equal(Number(result.score), 10);
     assert.equal((await h.row('SELECT status FROM exam_attempts WHERE "attemptId"=$1', [a.attemptId])).status, 'GRADED');
   });
+  it('EXAM-GRADE-08 serializes concurrent essay grades and preserves responses', async () => {
+    const e = await h.exam(f, { type: 'ESSAY' });
+    const second = await h.question(f, 'ESSAY');
+    await h.query('INSERT INTO exam_questions ("examId","questionId",score,"orderIndex") VALUES ($1,$2,5,1)', [e.examId, second.questionId]);
+    const a = await h.startAttempt(f, e);
+    await h.answer(f, e, a, [], 'First essay');
+    await h.api('POST', `/exams/attempts/${a.attemptId}/submit`, f.student, {});
+    const path = `/exams/attempts/${a.attemptId}/grade-essay`;
+    await Promise.all([
+      h.api('POST', path, f.teacher, { questionId: e.question.questionId, score: 4 }),
+      h.api('POST', path, f.teacher, { questionId: second.questionId, score: 0 }),
+    ]);
+    const detail = (await h.api('GET', `/exams/attempts/${a.attemptId}`, f.teacher)).data;
+    assert.equal(detail.status, 'GRADED');
+    assert.equal(Number(detail.score), 4);
+    assert.equal(detail.questions.find(q => q.questionId === e.question.questionId).essayAnswer, 'First essay');
+    assert.equal(Number(detail.questions.find(q => q.questionId === second.questionId).earnedScore), 0);
+  });
   it('EXAM-GRADE-03 server expiration forces AUTO_SUBMITTED using saved answers', async () => {
     const e = await h.exam(f), a = await h.startAttempt(f, e);
     await h.answer(f, e, a);
@@ -507,6 +525,8 @@ describe('ATTEMPT / EXAM-GRADE / RESULT - timed exam lifecycle', () => {
       const viewed = (await h.api('GET', `/exams/${e.examId}/my-result`, f.student)).data;
       assert.equal(viewed.score, null);
       assert.equal(viewed.questions, null);
+      const exams = (await h.api('GET', `/classes/${f.classroom.classId}/exams`, f.student)).data;
+      assert.equal(exams.find(item => item.examId === e.examId).myHighestScore, null);
     });
   }
   it('RESULT-02 reveals VIEW_AFTER_CLOSE result only once closed', async () => {
@@ -619,9 +639,204 @@ describe('NOTIFY / STAT - per-user notifications and dashboard data', () => {
   it('STAT-03 teacher dashboard counts own classes only', async () => {
     const { data } = await h.api('GET', '/dashboard/statistics', f.teacher);
     assert.equal(data.totalClasses, 1);
+    assert.equal(data.totalStudents, 1);
   });
   it('NOTIFY-02 requires authentication and refuses unknown recipient records', async () => {
     await h.api('GET', '/notifications', null, undefined, 401);
     await h.api('PATCH', `/notifications/${randomUUID()}/read`, f.student, {}, 404);
+  });
+});
+
+describe('AN - admin, class and assignment handoff', () => {
+  it('ADMIN-04 creates accounts with profiles and updates them without changing role or profile ID', async () => {
+    const teacher = { email: 'NewTeacher@example.test', password: h.password, fullName: 'New Teacher',
+      role: 'TEACHER', code: 'GV-NEW', faculty: 'CNTT', department: 'SE' };
+    const created = (await h.api('POST', '/admin/users', f.admin, teacher, 201)).data;
+    assert.equal(created.email, 'newteacher@example.test');
+    assert.equal(created.teacherCode, 'GV-NEW');
+    assert.equal(created.teacherFaculty, 'CNTT');
+    assert.ok(created.teacherId);
+    assert.ok(!('passwordHash' in created) && !('password' in created));
+    const login = (await h.api('POST', '/auth/login', null, { identifier: 'GV-NEW', password: h.password })).data;
+    const actor = { token: login.accessToken };
+    assert.equal((await h.api('GET', '/auth/me', actor)).data.teacherId, created.teacherId);
+    const added = (await h.api('POST', '/classes', actor, { className: 'First teacher class', classCode: 'FIRST-SE',
+      subjectId: f.subject.subjectId, teacherId: created.teacherId }, 201)).data;
+    assert.equal(added.teacherId, created.teacherId);
+    await h.api('PATCH', `/admin/users/${created.userId}`, f.admin, { role: 'ADMIN' }, 400);
+    await h.api('PATCH', `/admin/users/${created.userId}`, f.admin, { major: 'Invalid field' }, 400);
+    const saved = (await h.api('PATCH', `/admin/users/${created.userId}`, f.admin, { code: 'GV-UPDATED', department: null })).data;
+    assert.equal(saved.teacherId, created.teacherId);
+    assert.equal(saved.teacherFaculty, 'CNTT');
+    assert.equal(saved.department, null);
+    assert.equal(saved.teacherCode, 'GV-UPDATED');
+
+    const student = (await h.api('POST', '/admin/users', f.admin, { ...teacher, email: 'newstudent@example.test',
+      role: 'STUDENT', code: 'SV-NEW', department: undefined, major: 'IT' }, 201)).data;
+    assert.ok(student.studentId);
+    assert.equal(student.major, 'IT');
+    await h.api('PATCH', `/admin/users/${student.userId}`, f.admin, { fullName: 'Student Updated', major: null });
+    const detail = (await h.api('GET', `/admin/users/${student.userId}`, f.admin)).data;
+    assert.equal(detail.fullName, 'Student Updated');
+    assert.equal(detail.studentId, student.studentId);
+    assert.equal(detail.major, null);
+  });
+
+  it('ADMIN-05 rejects duplicate accounts and rolls back when profile creation fails', async () => {
+    const body = { email: 'duplicate@example.test', password: h.password, fullName: 'Test duplicate',
+      role: 'STUDENT', code: f.student.studentCode };
+    await h.api('POST', '/admin/users', f.admin, body, 409);
+    assert.equal(await h.row('SELECT email FROM users WHERE email=$1', [body.email]), undefined);
+    await h.api('POST', '/admin/users', f.admin, { ...body, email: f.student.email.toUpperCase(), code: 'DIFFERENT' }, 409);
+    const before = (await h.api('GET', `/admin/users/${f.outsider.userId}`, f.admin)).data;
+    await h.api('PATCH', `/admin/users/${f.outsider.userId}`, f.admin, { fullName: 'Should roll back', code: f.student.studentCode }, 409);
+    assert.equal((await h.api('GET', `/admin/users/${f.outsider.userId}`, f.admin)).data.fullName, before.fullName);
+    await h.api('POST', '/admin/users', f.teacher, body, 403);
+    await h.api('GET', `/admin/users/${f.student.userId}`, f.outsider, undefined, 403);
+  });
+
+  it('ADMIN-06 locking blocks active access, revokes refresh, and records one audit event', async () => {
+    const login = (await h.api('POST', '/auth/login', null, { identifier: f.student.email, password: h.password })).data;
+    const route = `/admin/users/${f.student.userId}/status`;
+    await h.api('PATCH', route, f.admin, { status: 'LOCKED' });
+    await h.api('PATCH', route, f.admin, { status: 'LOCKED' });
+    await h.api('GET', '/auth/me', { token: login.accessToken }, undefined, 403);
+    await h.api('POST', '/auth/refresh-token', null, { refreshToken: login.refreshToken }, 401);
+    const logs = (await h.api('GET', '/admin/audit-logs?page=1&limit=10', f.admin)).data;
+    assert.deepEqual(logs.map(log => [log.action, log.actorId, log.entityId]),
+      [['USER_STATUS_LOCKED', f.admin.userId, f.student.userId]]);
+    await h.api('GET', '/admin/audit-logs', f.teacher, undefined, 403);
+    await h.api('PATCH', `/admin/users/${f.admin.userId}/status`, f.admin, { status: 'DISABLED' }, 409);
+    await h.api('PATCH', route, f.admin, { status: 'ACTIVE' });
+    await h.api('POST', '/auth/refresh-token', null, { refreshToken: login.refreshToken }, 401);
+    await h.api('GET', '/auth/me', { token: login.accessToken }, undefined, 401);
+    const fresh = (await h.api('POST', '/auth/login', null, { identifier: f.student.email, password: h.password })).data;
+    await h.api('GET', '/auth/me', { token: fresh.accessToken });
+  });
+
+  it('ADMIN-07 dashboard returns database counts and excludes archived exams', async () => {
+    await h.exam(f);
+    await h.exam(f, { status: 'ARCHIVED' });
+    const actual = (await h.api('GET', '/admin/dashboard', f.admin)).data;
+    assert.deepEqual(actual, { totalStudents: 4, totalTeachers: 2, totalClasses: 2, totalSubjects: 1, totalExams: 1 });
+    await h.api('GET', '/admin/dashboard', f.teacher, undefined, 403);
+  });
+
+  it('CLASS-11 concurrent joins produce one success and removal requires a teacher to restore access', async () => {
+    const join = () => h.api('POST', '/classes/join', f.outsider, { inviteCode: f.classroom.inviteCode }, [200, 409]);
+    const joined = await Promise.all([join(), join()]);
+    assert.equal(joined.filter(result => result.success).length, 1);
+    const classPath = `/classes/${f.classroom.classId}`;
+    await h.api('DELETE', `${classPath}/students/${f.outsider.studentId}`, f.teacher);
+    assert.equal((await join()).success, false);
+    assert.equal((await h.api('POST', `${classPath}/students`, f.teacher, { studentIds: [f.outsider.studentId] })).data.added, 1);
+    await h.api('GET', classPath, f.outsider);
+  });
+
+  it('SUBJECT-04 deactivates an unused subject and prevents creating new classes under it', async () => {
+    const subject = (await h.api('POST', '/subjects', f.admin, { subjectCode: 'UNUSED', subjectName: 'Unused subject' }, 201)).data;
+    await h.api('DELETE', `/subjects/${subject.subjectId}`, f.admin);
+    assert.equal((await h.api('GET', `/subjects/${subject.subjectId}`, f.admin)).data.status, 'INACTIVE');
+    const body = { classCode: 'NEW-SE', className: 'New SE Class', teacherId: f.teacher.teacherId, subjectId: subject.subjectId };
+    await h.api('POST', '/classes', f.admin, body, 409);
+    await h.api('POST', '/classes', f.admin, { ...body, subjectId: f.subject.subjectId, teacherId: randomUUID() }, 404);
+  });
+
+  it('CLASS-12 concurrent creates reject duplicate class and subject codes with a conflict', async () => {
+    const classBody = { classCode: 'RACE-SE', className: 'New SE Class', teacherId: f.teacher.teacherId,
+      subjectId: f.subject.subjectId };
+    const subjectBody = { subjectCode: 'RACE-SUB', subjectName: 'New subject' };
+    for (const [path, body] of [['/classes', classBody], ['/subjects', subjectBody]]) {
+      const create = () => h.api('POST', path, f.admin, body, [201, 409]);
+      const results = await Promise.all([create(), create()]);
+      assert.equal(results.filter(result => result.success).length, 1);
+    }
+  });
+
+  it('ASSIGN-13 validates schedule and honours multipart resubmission settings', async () => {
+    const route = `/classes/${f.classroom.classId}/assignments`;
+    await h.api('POST', route, f.teacher, { title: 'Invalid schedule', startTime: h.time(30), deadline: h.time(20) }, 400);
+    await h.api('POST', route, f.teacher, { title: 'Bad datetime', deadline: 'bad' }, 400);
+    const form = new FormData();
+    form.append('title', 'Assignment via form');
+    form.append('deadline', h.time(30));
+    form.append('allowResubmission', 'true');
+    const a = (await h.api('POST', route, f.teacher, form, 201)).data;
+    assert.equal(a.allowResubmission, true);
+    const list = (await h.api('GET', route, f.student)).data;
+    assert.equal(list.find(item => item.assignmentId === a.assignmentId).submissionStatus, 'NOT_SUBMITTED');
+    const path = `/assignments/${a.assignmentId}`;
+    await h.api('PUT', path, f.teacher, { deadline: h.time(-10) }, 400);
+    const fileUrl = 'https://example.test/assignment.pdf';
+    await h.query('INSERT INTO assignment_attachments ("assignmentId", "fileName", "fileUrl") VALUES ($1, $2, $3)',
+      [a.assignmentId, 'assignment.pdf', fileUrl]);
+    const edited = (await h.api('PUT', path, f.teacher, { allowResubmission: false })).data;
+    assert.equal(edited.fileUrl, fileUrl);
+    assert.equal((await h.api('GET', path, f.student)).data.allowResubmission, false);
+  });
+
+  it('ASSIGN-14 concurrent first submissions cannot overwrite work when replacement is disabled', async () => {
+    const a = await h.assignment(f);
+    const route = `/assignments/${a.assignmentId}/submit`;
+    const firstAttempts = await Promise.all(['Alpha', 'Beta'].map(content =>
+      h.api('POST', route, f.student, { content }, [200, 403])));
+    const accepted = firstAttempts.filter(result => result.success);
+    assert.equal(accepted.length, 1);
+    const saved = (await h.api('GET', `/assignments/${a.assignmentId}/my-submission`, f.student)).data;
+    assert.equal(saved.content, accepted[0].data.content);
+  });
+
+  it('ASSIGN-15 resubmits into the same row, clears prior grade, and refuses replacement after deadline', async () => {
+    const a = await h.assignment(f, { allowLate: true, allowResubmission: true });
+    const route = `/assignments/${a.assignmentId}`;
+    const first = (await h.api('POST', `${route}/submit`, f.student, { content: 'Original answer' })).data;
+    const grade = `/assignments/submissions/${first.submissionId}/grade`;
+    const marked = (await h.api('POST', grade, f.teacher, { score: 8, feedback: 'Previous result' })).data;
+    assert.equal(marked.gradedBy, f.teacher.teacherId);
+    await h.api('PUT', route, f.teacher, { maxScore: 7 }, 409);
+    const revised = (await h.api('POST', `${route}/submit`, f.student, { content: 'Revised answer' })).data;
+    assert.equal(revised.submissionId, first.submissionId);
+    assert.equal(revised.content, 'Revised answer');
+    assert.equal(revised.status, 'SUBMITTED');
+    for (const key of ['score', 'feedback', 'gradedAt', 'gradedBy']) assert.equal(revised[key], null);
+    await h.query('UPDATE assignments SET "deadline" = $1 WHERE "assignmentId" = $2', [h.time(-1), a.assignmentId]);
+    await h.api('POST', `${route}/submit`, f.student, { content: 'Late replacement' }, 403);
+  });
+
+  it('ASSIGN-16 upload failure rolls back the submission and returns an actionable error', async () => {
+    const a = await h.assignment(f);
+    const route = `/assignments/${a.assignmentId}`;
+    const form = new FormData();
+    form.append('file', new Blob(['test file']), 'answer.txt');
+    await h.api('POST', `${route}/submit`, f.student, form, 503);
+    assert.equal((await h.api('GET', `${route}/my-submission`, f.student)).data, null);
+    await h.api('POST', `${route}/submit`, f.student, { content: 'Recovery after failed upload' });
+  });
+
+  it('ASSIGN-17 after class reassignment only the current teacher manages existing assignments', async () => {
+    const a = await h.assignment(f);
+    const route = `/assignments/${a.assignmentId}`;
+    const submitted = (await h.api('POST', `${route}/submit`, f.student, { content: 'Class transfer' })).data;
+    const grade = `/assignments/submissions/${submitted.submissionId}/grade`;
+    await h.api('PUT', `/classes/${f.classroom.classId}`, f.admin, { teacherId: f.otherTeacher.teacherId });
+    await h.api('GET', `${route}/submissions`, f.teacher, undefined, 403);
+    await h.api('POST', grade, f.teacher, { score: 9 }, 403);
+    assert.equal((await h.api('GET', `${route}/submissions`, f.otherTeacher)).data.totalSubmissions, 1);
+    const marked = (await h.api('POST', grade, f.otherTeacher, { score: 9 })).data;
+    assert.equal(marked.gradedBy, f.otherTeacher.teacherId);
+  });
+
+  it('NOTIFY-03 owning teacher can announce to active class members only', async () => {
+    const route = `/notifications/classes/${f.classroom.classId}`;
+    const body = { title: 'Class notice', message: 'A class announcement' };
+    await h.api('POST', route, f.student, body, 403);
+    await h.api('POST', route, f.otherTeacher, body, 403);
+    await h.api('POST', route, f.teacher, { title: '', message: 'Empty title' }, 400);
+    await h.api('POST', `/classes/${f.classroom.classId}/students`, f.teacher, { studentIds: [f.outsider.studentId] });
+    await h.api('POST', `/classes/${f.classroom.classId}/leave`, f.outsider);
+    const sent = (await h.api('POST', `/notifications/classes/${f.classroom.classCode}`, f.teacher, body, 201)).data;
+    assert.equal(sent.recipientCount, 1);
+    assert.equal((await h.api('GET', '/notifications', f.student)).data.notifications[0].notificationId, sent.notificationId);
+    assert.equal((await h.api('GET', '/notifications', f.outsider)).data.total, 0);
   });
 });

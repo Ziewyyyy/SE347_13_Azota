@@ -36,7 +36,26 @@ export async function getStudentDashboard() {
     .filter((item) => item.status === "PUBLISHED" && new Date(item.startTime).getTime() > now)
     .sort((a, b) => new Date(a.startTime) - new Date(b.startTime));
 
+  // Read published results through the result endpoint; never use the list's raw score.
+  const attempted = classData.flatMap(({ classRoom, exams }) => exams.filter(e => e.myAttemptsCount > 0).map(e => ({ ...e, className: classRoom.className })));
+  const outcomes = await Promise.allSettled(attempted.map(async exam => {
+    try {
+      const { data } = await axiosClient.get(`/exams/${encodeURIComponent(exam.examId)}/my-result`);
+      if (!data?.success || !data.data) throw new Error('Dữ liệu kết quả không hợp lệ.');
+      const result = data.data;
+      return result.canViewResult && result.score != null && Array.isArray(result.questions) && result.questions.every(q => q.type !== 'ESSAY' || q.earnedScore != null)
+        ? { examId: exam.examId, title: exam.title, className: exam.className, score: result.score, totalScore: result.totalScore, submittedAt: result.submittedAt }
+        : null;
+    } catch (error) {
+      if (error.response?.status === 404) return null; // No completed attempt yet.
+      throw error;
+    }
+  }));
+  const recentResults = outcomes.flatMap(outcome => outcome.status === 'fulfilled' && outcome.value ? [outcome.value] : [])
+    .sort((a, b) => new Date(b.submittedAt) - new Date(a.submittedAt)).slice(0, 5);
   return {
+    recentResults,
+    resultsError: outcomes.some(outcome => outcome.status === 'rejected'),
     classes,
     upcomingAssignments,
     upcomingExams,
