@@ -50,7 +50,7 @@ class NotificationService {
             }
         }
 
-        return await notifRepo.createForClassMembers(classId, { title, message }, currentUser);
+        return await notifRepo.createForClassMembers(classVar.classId, { title, message }, currentUser);
     }
 }
 

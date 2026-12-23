@@ -1,10 +1,10 @@
 const classRepo = require('../class/repositories/class.repository');
 const userRepo = require('../auth/repositories/user.repository');
 
-async function assertClassAccess(classRoom, user, manage = false) {
+async function assertClassAccess(classRoom, user, manage = false, client) {
     if (user?.role === 'ADMIN') return;
     if (user?.role === 'TEACHER') {
-        const teacher = await userRepo.findTeacherByUserId(user.userId);
+        const teacher = await userRepo.findTeacherByUserId(user.userId, client);
         if (teacher?.teacherId === classRoom.teacherId) return;
     }
     if (!manage && user?.role === 'STUDENT') {

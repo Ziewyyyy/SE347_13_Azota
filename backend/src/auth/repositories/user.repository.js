@@ -17,6 +17,14 @@ class UserRespository {
         return res.rows[0];
     }
 
+    async findAccountState(userId) {
+        const res = await db.query(
+            'SELECT "userId", "email", "role", "status", "authVersion" FROM users WHERE "userId" = $1',
+            [userId]
+        );
+        return res.rows[0];
+    }
+
     async findByCode(code, role) {
         if (!code) return null;
         const trimmed = code.trim();
@@ -40,7 +48,7 @@ class UserRespository {
         const trimmed = identifier.trim();
         if (trimmed.includes('@')) {
             const res = await db.query(
-                `SELECT u.*, s."studentCode", t."teacherCode"
+                `SELECT u.*, s."studentId", s."studentCode", t."teacherId", t."teacherCode"
                  FROM users u
                  LEFT JOIN students s ON u."userId" = s."userId"
                  LEFT JOIN teachers t ON u."userId" = t."userId"
@@ -50,7 +58,7 @@ class UserRespository {
             return res.rows;
         } else {
             const res = await db.query(
-                `SELECT u.*, s."studentCode", t."teacherCode"
+                `SELECT u.*, s."studentId", s."studentCode", t."teacherId", t."teacherCode"
                  FROM users u
                  LEFT JOIN students s ON u."userId" = s."userId"
                  LEFT JOIN teachers t ON u."userId" = t."userId"
@@ -62,38 +70,31 @@ class UserRespository {
     }
 
     async registerUserWithProfile({ email, passwordHash, fullName, role, code }) {
-        const client = await db.pool.connect();
-        try {
-            await client.query('BEGIN');
+        return db.transaction(client => this.createUserWithProfile({ email, passwordHash, fullName, role, code }, client));
+    }
 
-            const userRes = await client.query(
-                `INSERT INTO users ("email", "passwordHash", "fullName", "role")
-                 VALUES ($1, $2, $3, $4)
-                 RETURNING "userId", "email", "fullName", "role", "status", "createdAt"`,
-                [email.trim(), passwordHash, fullName.trim(), role]
+    async createUserWithProfile({ email, passwordHash, fullName, role, code, faculty, major, department }, client) {
+        const userRes = await client.query(
+            `INSERT INTO users ("email", "passwordHash", "fullName", "role")
+             VALUES ($1, $2, $3, $4)
+             RETURNING "userId", "email", "fullName", "role", "status", "createdAt"`,
+            [email.trim().toLowerCase(), passwordHash, fullName.trim(), role]
+        );
+        const user = userRes.rows[0];
+
+        if (role === 'STUDENT') {
+            await client.query(
+                'INSERT INTO students ("userId", "studentCode", "faculty", "major") VALUES ($1, $2, $3, $4)',
+                [user.userId, code?.trim() || null, faculty, major]
             );
-            const user = userRes.rows[0];
-
-            if (role === 'STUDENT') {
-                await client.query(
-                    `INSERT INTO students ("userId", "studentCode") VALUES ($1, $2)`,
-                    [user.userId, code ? code.trim() : null]
-                );
-            } else if (role === 'TEACHER') {
-                await client.query(
-                    `INSERT INTO teachers ("userId", "teacherCode") VALUES ($1, $2)`,
-                    [user.userId, code ? code.trim() : null]
-                );
-            }
-
-            await client.query('COMMIT');
-            return user;
-        } catch (error) {
-            await client.query('ROLLBACK');
-            throw error;
-        } finally {
-            client.release();
+        } else if (role === 'TEACHER') {
+            await client.query(
+                'INSERT INTO teachers ("userId", "teacherCode", "faculty", "department") VALUES ($1, $2, $3, $4)',
+                [user.userId, code?.trim() || null, faculty, department]
+            );
         }
+
+        return user;
     }
 
     async updatePassword(userId, newPasswordHash) {
@@ -128,11 +129,11 @@ class UserRespository {
         return res.rows[0];
     }
 
-    async getUserProfile(userId) {
-        const res = await db.query(
-            `SELECT u."userId", u."email", u."fullName", u."avatarUrl", u."role", u."status", u."createdAt",
-                    s."studentCode", s."faculty" AS "studentFaculty", s."major",
-                    t."teacherCode", t."faculty" AS "teacherFaculty", t."department"
+    async getUserProfile(userId, client = db) {
+        const res = await client.query(
+            `SELECT u."userId", u."email", u."fullName", u."avatarUrl", u."role", u."status", u."createdAt", u."updatedAt",
+                    s."studentId", s."studentCode", s."faculty" AS "studentFaculty", s."major",
+                    t."teacherId", t."teacherCode", t."faculty" AS "teacherFaculty", t."department"
              FROM users u
              LEFT JOIN students s ON u."userId" = s."userId"
              LEFT JOIN teachers t ON u."userId" = t."userId"
@@ -148,8 +149,8 @@ class UserRespository {
         );
         return res.rows[0];
     }
-    async findTeacherByUserId(userId) {
-        const res = await db.query(
+    async findTeacherByUserId(userId, client = db) {
+        const res = await client.query(
             `SELECT * FROM teachers WHERE "userId" = $1`,
             [userId]
         );
@@ -159,7 +160,7 @@ class UserRespository {
     async findAllUsers({ limit = 20, offset = 0, search, role, status } = {}) {
         let baseQuery = `
             SELECT u."userId", u."email", u."fullName", u."avatarUrl", u."role", u."status", u."createdAt",
-                   s."studentCode", t."teacherCode"
+                   s."studentId", s."studentCode", t."teacherId", t."teacherCode"
             FROM users u
             LEFT JOIN students s ON u."userId" = s."userId"
             LEFT JOIN teachers t ON u."userId" = t."userId"
@@ -194,7 +195,7 @@ class UserRespository {
         const countRes = await db.query(countQuery, params);
         const total = countRes.rows[0].total;
 
-        baseQuery += ` ORDER BY u."createdAt" DESC LIMIT $${index++} OFFSET $${index++}`;
+        baseQuery += ` ORDER BY u."createdAt" DESC, u."userId" DESC LIMIT $${index++} OFFSET $${index++}`;
         params.push(limit, offset);
 
         const dataRes = await db.query(baseQuery, params);
@@ -205,13 +206,14 @@ class UserRespository {
         };
     }
 
-    async updateUserStatus(userId, status) {
-        const res = await db.query(
+    async updateUserStatus(userId, status, client = db) {
+        const res = await client.query(
             `UPDATE users 
-             SET "status" = $1, "updatedAt" = CURRENT_TIMESTAMP 
+             SET "status" = $1, "updatedAt" = CURRENT_TIMESTAMP,
+                 "authVersion" = "authVersion" + $3
              WHERE "userId" = $2 
              RETURNING "userId", "email", "fullName", "role", "status", "updatedAt"`,
-            [status, userId]
+            [status, userId, status === 'ACTIVE' ? 0 : 1]
         );
         return res.rows[0];
     }

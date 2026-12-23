@@ -10,6 +10,12 @@ const errorHandler = (err,req,res,next) => {
             }))
         });
     }
+    if (err.code === 'LIMIT_FILE_SIZE') {
+        return res.status(413).json({ success: false, message: 'Tệp vượt quá kích thước cho phép' });
+    }
+    if (err.name === 'MulterError') {
+        return res.status(400).json({ success: false, message: 'Dữ liệu tải tệp không hợp lệ' });
+    }
     const statusCode=err.statusCode||500;
     res.status(statusCode).json({
         success:false,

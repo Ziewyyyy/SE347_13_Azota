@@ -1,4 +1,5 @@
 const cloudinary = require('cloudinary').v2;
+const { httpError } = require('../utils/http-error');
 
 cloudinary.config({
   cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
@@ -36,9 +37,9 @@ const uploadToCloudinary = (fileBuffer, folder = 'azota/avatars') => {
 
 const uploadDocumentToCloudinary = (fileBuffer, originalFilename = 'file', folder = 'azota/assignments') => {
   return new Promise((resolve, reject) => {
-    if (!process.env.CLOUDINARY_CLOUD_NAME || !process.env.CLOUDINARY_API_KEY) {
-      console.log('Chưa cấu hình Cloudinary, sử dụng link mock file.');
-      return resolve('https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf');
+    const credentials = ['CLOUDINARY_CLOUD_NAME', 'CLOUDINARY_API_KEY', 'CLOUDINARY_API_SECRET'];
+    if (credentials.some(key => !process.env[key] || process.env[key] === 'CHANGE_ME')) {
+      return reject(httpError(503, 'Kho lưu trữ tệp chưa được cấu hình'));
     }
 
     const uploadStream = cloudinary.uploader.upload_stream(
@@ -49,7 +50,7 @@ const uploadDocumentToCloudinary = (fileBuffer, originalFilename = 'file', folde
         public_id: `${Date.now()}_${originalFilename.replace(/[^a-zA-Z0-9._-]/g, '_')}`
       },
       (error, result) => {
-        if (error) return reject(error);
+        if (error || !result?.secure_url) return reject(httpError(502, 'Không thể tải tệp lên kho lưu trữ'));
         resolve(result.secure_url);
       }
     );

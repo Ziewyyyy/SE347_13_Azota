@@ -12,7 +12,7 @@ const createClassSchema = z.object({
 
 const updateClassSchema = z.object({
     className: z.string().trim().min(2, 'Tên lớp không được để trống').optional(),
-    teacherId: z.string().trim().optional(),
+    teacherId: z.string().trim().min(1).max(50).optional(),
     semester: z.string().trim().optional(),
     academicYear: z.number().int().optional(),
     status: z.enum(['ACTIVE', 'CLOSED', 'ARCHIVED']).optional()
@@ -23,7 +23,7 @@ const joinClassSchema = z.object({
 });
 
 const addStudentsSchema = z.object({
-    studentIds: z.array(z.string().trim()).min(1, 'Danh sách sinh viên không được rỗng')
+    studentIds: z.array(z.string().trim().min(1).max(50)).min(1).max(200)
 });
 
 module.exports = {

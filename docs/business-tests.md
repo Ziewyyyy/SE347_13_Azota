@@ -4,6 +4,8 @@ Bộ test dùng Node.js 22 `node:test`, HTTP thật đến Express và PostgreSQ
 
 Phiên bản đầu ngày 11/12/2026 có 94 ca chạy, không skip/todo. Khi bộ test làm lộ lỗi đang có, PR này sửa quyền theo lớp/lượt thi, hạn lưu/nộp, điều kiện nộp lại, import validator sửa bài tập, refresh token trùng và giới hạn điểm tự luận. Đây là các sửa lỗi BE đi kèm test, cần review cùng thay đổi workflow.
 
+BE-01 bổ sung 13 ca, đưa tổng số lên 115. Các ca mới kiểm tra quản trị tài khoản, nhật ký và dashboard, join lớp/nộp bài đồng thời, quyền khi đổi giảng viên, nộp lại bài đã chấm và rollback khi upload lỗi. [Hợp đồng API BE-01](an-backend-api.md)
+
 ## Chạy trên máy cá nhân
 
 Yêu cầu Node.js 22, npm và PostgreSQL 16. Nếu dùng Docker, chạy từ gốc repo:
@@ -45,7 +47,7 @@ Mã ở tên test là mã ca kiểm thử; một số mã có nhiều biến th�
 ## Phạm vi cần bổ sung theo tính năng
 
 - Chưa thay thế nghiệm thu FE hoặc kiểm thử trình duyệt giữa ba vai trò. Chưa kiểm thử file tải lên Cloudinary thật, email OTP được gửi thật, responsive, tải 100 người dùng, backup/restore hoặc triển khai HTTPS.
-- Chưa chứng minh cơ chế **tự nộp chủ động khi không còn request từ trình duyệt**, race condition của các request song song, thứ tự random ổn định sau refresh, snapshot đề/câu hỏi lịch sử, lịch sử nhiều lượt hoàn chỉnh và các API admin/notification/audit còn chưa có. Các mục đó vẫn là công việc trong bốn task; thêm test khi triển khai, không ghi là đã nghiệm thu chỉ vì CI xanh.
+- Đề thi vẫn cần kiểm tra tự nộp khi trình duyệt ngừng gửi request, request nộp thi song song, thứ tự câu hỏi sau refresh, snapshot đề lịch sử và lịch sử nhiều lượt thi. Audit ngoài thao tác quản trị tài khoản thuộc phạm vi tiếp theo.
 - Migration SQL được chạy thật trong schema test, nhưng test không kiểm tra checksum/lifecycle Flyway trên DB đã nâng cấp. Cần thử nâng cấp migration ở PR thay đổi schema.
 - `ASSIGN-08` kiểm tra nộp lại có cấu hình và chỉ có một bài nộp; `ATTEMPT-10` kiểm tra nộp lặp tuần tự hiện trả 400 lần hai và không đổi kết quả. Khi chuyển sang response idempotent 200 hoặc thêm chống request đồng thời, cập nhật contract và test cùng một PR.
 

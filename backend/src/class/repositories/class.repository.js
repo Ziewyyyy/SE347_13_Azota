@@ -88,12 +88,21 @@ class ClassRepository {
         return res.rows[0];
     }
 
-    async findByInviteCode(inviteCode) {
-        const res = await db.query(
-            `SELECT * FROM classes WHERE UPPER("inviteCode") = UPPER($1)`,
+    async findByInviteCode(inviteCode, client = db, lock = false) {
+        const res = await client.query(
+            `SELECT * FROM classes WHERE UPPER("inviteCode") = UPPER($1)${lock ? ' FOR SHARE' : ''}`,
             [inviteCode.trim()]
         );
         return res.rows[0];
+    }
+
+    async lockClass(identifier, client, forUpdate = false) {
+        const { rows: [classRoom] } = await client.query(
+            `SELECT * FROM classes WHERE "classId" = $1 OR "classCode" = $1
+             ORDER BY ("classId" = $1) DESC LIMIT 1 FOR ${forUpdate ? 'NO KEY UPDATE' : 'SHARE'}`,
+            [identifier]
+        );
+        return classRoom;
     }
 
     async create({ classCode, className, subjectId, teacherId, semester, academicYear, inviteCode }) {
@@ -106,7 +115,7 @@ class ClassRepository {
         return res.rows[0];
     }
 
-    async update(classId, data) {
+    async update(classId, data, client = db) {
         const fields = [];
         const values = [];
         let index = 1;
@@ -135,7 +144,7 @@ class ClassRepository {
         fields.push(`"updatedAt" = CURRENT_TIMESTAMP`);
         values.push(classId);
 
-        const res = await db.query(
+        const res = await client.query(
             `UPDATE classes SET ${fields.join(', ')} WHERE "classId" = $${index} RETURNING *`,
             values
         );
@@ -166,20 +175,22 @@ class ClassRepository {
         return res.rows[0];
     }
 
-    async addStudentToClass(classId, studentId) {
-        const res = await db.query(
+    async addStudentToClass(classId, studentId, { client = db, allowRemoved = true } = {}) {
+        const res = await client.query(
             `INSERT INTO class_members ("classId", "studentId", "status")
              VALUES ($1, $2, 'ACTIVE')
              ON CONFLICT ("classId", "studentId") DO UPDATE SET "status" = 'ACTIVE'
+             WHERE class_members."status" = 'LEFT' OR ($3 AND class_members."status" = 'REMOVED')
              RETURNING *`,
-            [classId, studentId]
+            [classId, studentId, allowRemoved]
         );
         return res.rows[0];
     }
 
-    async updateMemberStatus(classId, studentId, status) {
-        const res = await db.query(
-            `UPDATE class_members SET "status" = $1 WHERE "classId" = $2 AND "studentId" = $3 RETURNING *`,
+    async updateMemberStatus(classId, studentId, status, client = db) {
+        const res = await client.query(
+            `UPDATE class_members SET "status" = $1 WHERE "classId" = $2 AND "studentId" = $3
+             AND "status" = 'ACTIVE' RETURNING *`,
             [status, classId, studentId]
         );
         return res.rows[0];
@@ -195,8 +206,8 @@ class ClassRepository {
     }
 
     // Tìm student qua studentId hoặc studentCode
-    async findStudentByIdOrCode(identifier) {
-        const res = await db.query(
+    async findStudentByIdOrCode(identifier, client = db) {
+        const res = await client.query(
             `SELECT * FROM students WHERE "studentId" = $1 OR "studentCode" = $1`,
             [identifier.trim()]
         );
